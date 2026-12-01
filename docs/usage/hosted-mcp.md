@@ -289,14 +289,14 @@ canonical path is:
 This keeps the upstream-tracked GPT Researcher UI close to upstream while still
 letting HLT agents compose GPT Researcher with Katailyst.
 
-## UI WebSocket Smoke
+## UI WebSocket Smoke (local dev only — standalone Vercel UI retired 30 Nov 2026)
 
-After deploying API changes, verify the browser auth path and WebSocket startup
-without running a full report:
+When testing a local Next.js UI against the API, verify the browser auth path
+and WebSocket startup without running a full report:
 
 ```bash
 .venv/bin/python scripts/smoke_websocket_ui.py \
-  --ui-url https://gpt-researcher-ui.vercel.app \
+  --ui-url http://localhost:3000 \
   --api-url https://hlt-research-api.onrender.com \
   --scope codebase,metrics,firecrawl \
   --allow-degraded-scope

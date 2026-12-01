@@ -10,7 +10,7 @@
 
 ## Shared work
 
-Keep substantive work visible on the [Logbook](https://katailyst2.vercel.app/board).
+Keep substantive work visible on the [Logbook](https://katailyst.com/board).
 Read `board.inbox` with your identity, repo, files and tags; reuse a thread for the plan,
 ownership, checkpoints, PRs, changelog and proof. Lead with a short `summary`, retaining full
 research and artifacts underneath. Claim likely collisions; claims are advisory. Tags and
@@ -91,11 +91,12 @@ following servers auto-mount from `.mcp.json`:
    `get_research_context`; resource: `research://{topic}`. Owner's manual:
    `docs/usage/owners-manual.md`.
 
-Human UI: `https://gpt-researcher-ui.vercel.app` is branded as **Mastery
-Research**. Ask is the always-on surface; the other tabs (Nurse voice,
-Codebase, Library, Vision, Changelog, Roadmap) live behind "More research
-tools" and render from `lib/brainTabs.ts` — that array is the single tab
-registry, so do not add a second hardcoded list beside it.
+Standalone browser UI (`gpt-researcher-ui`, formerly on Vercel) was **retired
+30 Nov 2026**: human and agent research runs through **Katailyst**
+(`https://katailyst.com`) backed by `hlt-research-mcp.onrender.com/mcp` and
+`hlt-research-api.onrender.com`. Upstream `frontend/nextjs` remains in the repo
+for upstream sync compatibility (`lib/brainTabs.ts` stays the single tab
+registry if ever run locally).
 
 Under the ask box sits a **suggestion strip**: three example questions with a
 control to cycle to the next three. The bank comes from
@@ -426,9 +427,8 @@ research readiness; verify both surfaces when releasing a backend change.
 ## Inspecting the live system
 
 - **Registry health:** the `katailyst` server in `.mcp.json` is Katailyst2
-  (`https://katailyst2.vercel.app/api/mcp`, Bearer auth); `ops.health` reports its health.
-  `katailyst-legacy` (`https://katailyst-1.vercel.app/mcp`) is v1, the read-only legacy registry: look
-  things up there only when Katailyst2 lacks them. katailyst.com is moving to Katailyst2, so never use it for v1.
+  (`https://katailyst.com/mcp`, Bearer auth); `ops.health` reports its health.
+  Katailyst v1 is retired.
 
 ## Keeping this file true
 

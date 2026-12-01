@@ -17,7 +17,7 @@ cites sources.
 
 | Who | Door | URL / mount | Status |
 | --- | --- | --- | --- |
-| Humans (Kim, Bruce, marketing) | Browser UI | https://gpt-researcher-ui.vercel.app | live |
+| Humans (team research) | Katailyst Research | `https://katailyst.com/research` (standalone Vercel UI retired 30 Nov 2026) | live |
 | Agents (Claude Code, Cursor, Katailyst2) | MCP | `https://hlt-research-mcp.onrender.com/mcp` · Bearer `$GPTR_MCP_TOKEN` | live |
 | Make.com, n8n, simple automations | Nonblocking strict HTTP jobs | `POST …/automation/research/jobs/v1/start` → `GET …/{request_id}/status` → `GET …/{request_id}/result` · Bearer `$GPTR_MCP_TOKEN` | deploy with the MCP service |
 | Existing blocking callers | Strict HTTP compatibility route | `POST https://hlt-research-mcp.onrender.com/automation/research/v1` · Bearer `$GPTR_MCP_TOKEN` | preserved |
@@ -87,23 +87,14 @@ winner.
 
 Health: `curl -fsS …/health` on the API and MCP hosts above.
 
-## Signing in (the UI has a team password)
+## Standalone UI (retired 30 Nov 2026)
 
-The browser UI sits behind a shared-password gate: opening any page bounces
-you to `/login`. Enter the team password once — the session cookie lasts
-30 days per browser. **Sign out** clears it immediately. Production fails
-closed if either auth variable is absent; secret-free bypass exists only in
-local development.
-
-- **Where the password lives:** Vercel project `gpt-researcher-ui` →
-  `TEAM_ACCESS_PASSWORD` (Production), mirrored in Doppler
-  `hlt-agent-tokens/dev` as `GPTR_TEAM_ACCESS_PASSWORD`. Ask Alec if you
-  don't have it. Vercel env values pull back redacted on this team, so the
-  Doppler mirror is the recoverable copy.
-- **Rotating it:** update `TEAM_ACCESS_PASSWORD` and a newly generated
-  `TEAM_ACCESS_COOKIE_SECRET` together, then redeploy and update the Doppler
-  mirror. Rotating the cookie secret intentionally logs out every old session.
-- Agents and scripts are unaffected — MCP and REST auth are separate keys.
+The standalone Vercel browser UI (`gpt-researcher-ui`) was retired on
+30 Nov 2026 after Katailyst took over team research workflows. Agents and
+scripts are unaffected — MCP (`hlt-research-mcp.onrender.com/mcp`) and REST
+(`hlt-research-api.onrender.com`) remain live and authenticated via their own
+keys (`GPTR_MCP_TOKEN`, `API_AUTH_KEY`). Upstream `frontend/nextjs` remains
+intact in this fork for local development and upstream syncs.
 
 ## Deploying
 
@@ -139,7 +130,7 @@ Preserve existing saved operations and do not retry an uncertain paid start.
 | --- | --- | --- |
 | Backend API (Render `hlt-research-api`) | Deploy reviewed `main` through the existing service after recovery prerequisites pass | Auto-deploy is disabled during recovery; healthcheck `GET /health` |
 | MCP server (Render `hlt-research-mcp`) | Qualify and deploy the same reviewed revision separately | Auto-deploy is disabled during recovery; verify MCP request preparation and saved results after deployment |
-| Team UI (Vercel) | `cd frontend/nextjs && vercel --prod --scope alecs-projects-e88e78a8` | project `gpt-researcher-ui`; the CLI's default scope is the HLT team, so pass the scope explicitly |
+| Standalone UI (Vercel) | Retired 30 Nov 2026 | Project removed from Vercel; human research runs in Katailyst (`https://katailyst.com/research`) |
 
 ## Is it working? (60 seconds)
 

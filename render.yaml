@@ -1,5 +1,6 @@
 # Mastery Research on Render: the research API and MCP, plus the codegraph and
-# Cleo sidecars. The UI stays on Vercel.
+# Cleo sidecars. The old standalone Vercel UI (gpt-researcher-ui) was retired on
+# 30 Nov 2026; team and agent research runs through Katailyst + these services.
 # Apply via Render Dashboard → Blueprints after this lands on the default branch,
 # or: https://dashboard.render.com/blueprints/new?repo=https://github.com/Awhitter/hlt-gpt-researcher
 # The API and MCP moved here from Railway on 19 Oct 2026. railway.toml and the
@@ -66,8 +67,9 @@ services:
       # The GitHub MCP fallback was removed on 8 Nov 2026: its token was dead.
       - key: CODEGRAPH_MCP_URL
         value: https://hlt-codegraph.onrender.com/mcp
+      # Standalone Vercel UI retired 30 Nov 2026; allow Katailyst origin only.
       - key: CORS_ALLOW_ORIGINS
-        value: https://gpt-researcher-ui.vercel.app
+        value: https://katailyst.com
       # X-API-Key for every route but /health. K2 sends it as
       # KATAILYST_RESEARCH_SOURCE_API_KEY; the UI as API_AUTH_KEY.
       - key: API_AUTH_KEY

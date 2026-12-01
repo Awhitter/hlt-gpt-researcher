@@ -31,8 +31,9 @@ NEXT_PUBLIC_HLT_BRAND_SUBTITLE="Katailyst research console"
 NEXT_PUBLIC_HLT_HERO_TITLE="Research anything with Mastery-grade context."
 NEXT_PUBLIC_HLT_HERO_NOTE="Source-backed web, codebase, CMS, and metrics research through GPT Researcher."
 NEXT_PUBLIC_HLT_BRAND_ICON="/img/hlt-mastery-icon.png"
-NEXT_PUBLIC_KATAILYST_URL="https://www.katailyst.com"
-NEXT_PUBLIC_GPTR_UI_URL="https://gpt-researcher-ui.vercel.app"
+NEXT_PUBLIC_KATAILYST_URL="https://katailyst.com"
+# Standalone Vercel UI retired 30 Nov 2026; set locally only when running frontend/nextjs.
+NEXT_PUBLIC_GPTR_UI_URL="http://localhost:3000"
 ```
 
 Set `NEXT_PUBLIC_HLT_BRANDING=0` if you need to temporarily fall back to
@@ -50,13 +51,9 @@ Best when:
 - You want the least coupling to Catalyst/Katailyst internals.
 - You want upstream syncs to stay easy.
 
-Current URL:
-
-```text
-https://gpt-researcher-ui.vercel.app
-```
-
-This is the option implemented now.
+Status: **Retired on 30 Nov 2026.** The standalone Vercel project was removed;
+human research runs inside Katailyst (`https://katailyst.com/research`) backed
+by `hlt-research-mcp.onrender.com/mcp` and `hlt-research-api.onrender.com`.
 
 ### Server-Side Research Scope Presets
 
