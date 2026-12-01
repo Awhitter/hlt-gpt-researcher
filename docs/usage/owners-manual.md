@@ -20,11 +20,11 @@ outside the fork.
 
 | Surface | URL | Best for | Auth |
 | --- | --- | --- | --- |
-| Browser UI | `https://gpt-researcher-ui.vercel.app` | Human research sessions and visual report flow | Team login; research calls use server token flow |
+| Human Research | `https://katailyst.com/research` | Team research sessions (standalone Vercel UI retired 30 Nov 2026) | Katailyst sign-in |
 | API | `https://hlt-research-api.onrender.com` | Scripts, Sidecar server routes, one-off REST clients | `X-API-Key: $API_AUTH_KEY` |
 | MCP | `https://hlt-research-mcp.onrender.com/mcp` | Agents, Claude Code, Claude Desktop, Cursor, Katailyst-discovered tool use | `Authorization: Bearer $GPTR_MCP_TOKEN` |
 | Automation jobs | `https://hlt-research-mcp.onrender.com/automation/research/jobs/v1/*` | Make.com, n8n, or any caller that should start now and poll later | `Authorization: Bearer $GPTR_MCP_TOKEN` |
-| Katailyst2 Registry | `https://katailyst2.vercel.app/mcp` | Discovery, routing, tool metadata, capability graph | Katailyst2 `kata_…` bearer token |
+| Katailyst2 Registry | `https://katailyst.com/mcp` | Discovery, routing, tool metadata, capability graph | Katailyst2 `kata_…` bearer token |
 
 Health checks:
 
@@ -451,11 +451,11 @@ Restart persistence:
 .venv/bin/python scripts/smoke_research_persistence.py
 ```
 
-UI/WebSocket:
+UI/WebSocket (local dev only — standalone Vercel UI retired 30 Nov 2026):
 
 ```bash
 .venv/bin/python scripts/smoke_websocket_ui.py \
-  --ui-url https://gpt-researcher-ui.vercel.app \
+  --ui-url http://localhost:3000 \
   --api-url https://hlt-research-api.onrender.com \
   --scope codebase,metrics,firecrawl \
   --allow-degraded-scope

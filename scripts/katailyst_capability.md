@@ -6,12 +6,11 @@ research loop.
 
 ## Surfaces
 
-- Human UI: https://gpt-researcher-ui.vercel.app (branded Mastery Research).
-  Brain tabs: Ask, Audience, Codebase, Library, Vision, Changelog, Roadmap.
-- HTTP API: https://gpt-researcher-api-production.up.railway.app
+- Human research UI: https://katailyst.com/research (standalone Vercel UI retired 30 Nov 2026).
+- HTTP API: https://hlt-research-api.onrender.com
   (`POST /report/` for deep reports, `POST /gather` for Katailyst typed
   findings, `GET /api/brain/*` for team-brain payloads; auth `X-API-Key`).
-- MCP server: https://gpt-researcher-mcp-production.up.railway.app/mcp
+- MCP server: https://hlt-research-mcp.onrender.com/mcp
   (Bearer auth). Tools: `deep_research`, `quick_search`, `write_report`,
   `get_research_sources`, `get_research_context`; resource `research://{topic}`.
 - Nonblocking automation HTTP on the MCP host: authenticated
