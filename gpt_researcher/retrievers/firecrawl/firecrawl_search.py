@@ -1,6 +1,6 @@
 """Firecrawl search retriever for GPT Researcher.
 
-Uses the Firecrawl `/v1/search` API so retrieval runs on the same paid
+Uses the Firecrawl `/v2/search` API so retrieval runs on the same paid
 Firecrawl plan as scraping. Set `FIRECRAWL_API_KEY` (and optionally
 `FIRECRAWL_SERVER_URL` for self-hosted instances).
 """
@@ -33,7 +33,7 @@ class FirecrawlSearch:
             or os.getenv("FIRECRAWL_SERVER_URL")
             or "https://api.firecrawl.dev"
         )
-        self.base_url = f"{server_url.rstrip('/')}/v1/search"
+        self.base_url = f"{server_url.rstrip('/')}/v2/search"
 
     def search(self, max_results=10):
         """Search Firecrawl while distinguishing snippets from fetched page text."""
@@ -61,7 +61,9 @@ class FirecrawlSearch:
             )
             response.raise_for_status()
             payload = response.json()
-            results = payload.get("data", []) or []
+            data = payload.get("data") or {}
+            # v2 groups results by source; this retriever asks for web only.
+            results = data.get("web", []) if isinstance(data, dict) else data
             search_response = []
             for result in results:
                 url = result.get("url")

@@ -2,8 +2,8 @@
 """Build my-docs/recruiting/content-inventory.md from www.nursingmastery.com.
 
 Uses the Firecrawl API (same plan the researcher scrapes with):
-  1. /v1/map    — discover every URL on the site.
-  2. /v1/scrape — pull title + description metadata for the top pages.
+  1. /v2/map    — discover every URL on the site.
+  2. /v2/scrape — pull title + description metadata for the top pages.
 
 Run locally (`FIRECRAWL_API_KEY=... python scripts/build_recruiting_inventory.py`)
 or let the weekly audience-sweep GitHub Action refresh it.
@@ -45,7 +45,7 @@ def _firecrawl(path: str, body: dict) -> dict:
 
 
 def map_site() -> list[str]:
-    body = _firecrawl("/v1/map", {"url": SITE, "limit": 500})
+    body = _firecrawl("/v2/map", {"url": SITE, "limit": 500})
     links = body.get("links") or []
     urls = []
     for link in links:
@@ -65,7 +65,7 @@ def map_site() -> list[str]:
 def scrape_metadata(url: str) -> dict:
     try:
         body = _firecrawl(
-            "/v1/scrape",
+            "/v2/scrape",
             {"url": url, "formats": ["markdown"], "onlyMainContent": True},
         )
     except Exception as error:  # noqa: BLE001 - per-page failures shouldn't kill the run
