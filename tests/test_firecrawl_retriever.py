@@ -15,11 +15,13 @@ def test_search_maps_results(monkeypatch):
     response = MagicMock()
     response.json.return_value = {
         "success": True,
-        "data": [
-            {"url": "https://example.com/a", "description": "About A", "title": "A"},
-            {"url": "https://example.com/b", "markdown": "Full B content"},
-            {"title": "no url, skipped"},
-        ],
+        "data": {
+            "web": [
+                {"url": "https://example.com/a", "description": "About A", "title": "A"},
+                {"url": "https://example.com/b", "markdown": "Full B content"},
+                {"title": "no url, skipped"},
+            ]
+        },
     }
     with patch("requests.post", return_value=response) as post:
         results = FirecrawlSearch("test query").search(max_results=5)
@@ -38,7 +40,7 @@ def test_search_maps_results(monkeypatch):
         },
     ]
     args, kwargs = post.call_args
-    assert args[0] == "https://api.firecrawl.dev/v1/search"
+    assert args[0] == "https://api.firecrawl.dev/v2/search"
     assert kwargs["headers"]["Authorization"] == "Bearer fc-test"
 
 
@@ -46,13 +48,15 @@ def test_long_search_description_is_not_mislabeled_as_fetched_page_content(monke
     monkeypatch.setenv("FIRECRAWL_API_KEY", "fc-test")
     response = MagicMock()
     response.json.return_value = {
-        "data": [
-            {
-                "url": "https://example.com/snippet",
-                "title": "Snippet only",
-                "description": "A" * 500,
-            }
-        ]
+        "data": {
+            "web": [
+                {
+                    "url": "https://example.com/snippet",
+                    "title": "Snippet only",
+                    "description": "A" * 500,
+                }
+            ]
+        }
     }
     with patch("requests.post", return_value=response):
         result = FirecrawlSearch("test query").search(max_results=1)[0]
@@ -65,7 +69,7 @@ def test_search_restricts_domains(monkeypatch):
     monkeypatch.setenv("FIRECRAWL_API_KEY", "fc-test")
 
     response = MagicMock()
-    response.json.return_value = {"data": []}
+    response.json.return_value = {"data": {"web": []}}
     with patch("requests.post", return_value=response) as post:
         FirecrawlSearch("query", query_domains=["github.com"]).search()
 
