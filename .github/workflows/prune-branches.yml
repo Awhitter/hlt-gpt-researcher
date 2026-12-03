@@ -1,0 +1,279 @@
+name: Prune branches already on the default branch
+
+# Clears branches whose work has landed, so the branch list shows only work in flight.
+#
+# Every day on its own (schedule): a branch untouched for a day goes only when its pull request merged with the branch's current tip as
+# its head, when main already holds its tip, or when merging it into main would change zero files (catches squash-merged and
+# superseded branches cleanly). Before it goes, its tip is kept as the tag archive/<branch>. Nothing
+# with an open pull request, nothing that moved after its merge, and nothing holding unique unmerged changes is touched: that is
+# unfinished work, and it is for a person or its agent to finish or close (owner, 27 Nov 2026: about 20 agents run
+# at once, each on its own branch, and work in flight must not be lost). Names kept for good: staging, stable, gh-pages, figma-render/*,
+# release/*, deploy/*, proof/*, pictures/*, blocks/* (Board posts, editor saves, and deploys read those by name).
+#
+# Uses bulk PR fetches once per run (O(1) GitHub API calls) plus local Git checks and a per-run deletion cap so repos with thousands
+# of historical branches drain safely in deterministic batches without hitting the GITHUB_TOKEN rate limit or job timeout.
+#
+# By hand (workflow_dispatch): name branches OR leave `branches` blank to scan all remote branches, read the preview, then run again
+# with apply. Without archive a branch goes only when merging it into the default branch would change nothing; with archive its tip is
+# first kept as archive/<branch>. Bring any one back with: git push origin archive/<branch>:refs/heads/<branch>.
+# A cloud agent session can push only its own branch, so this is how it clears what another session left behind.
+# The same file runs in katailyst2, the-vault, nursing-mastery, MMM2 and Agent-Factory; change it in all five.
+on:
+  schedule:
+    - cron: '23 7 * * *'
+  workflow_dispatch:
+    inputs:
+      branches:
+        description: Comma-separated branch names, or leave blank to scan every non-protected remote branch
+        required: false
+        type: string
+        default: ''
+      apply:
+        description: Delete the branches that qualify (off = only list what would go)
+        required: false
+        type: boolean
+        default: false
+      archive:
+        description: Also clear branches holding work main lacks, each kept first as the tag archive/<branch>
+        required: false
+        type: boolean
+        default: false
+      max_delete:
+        description: Maximum branches to delete in one run (caps runtime when draining large backlogs)
+        required: false
+        type: number
+        default: 250
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: prune-branches
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          fetch-depth: 0
+      - name: Judge each branch, and delete it when asked and safe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          MAIN: ${{ github.event.repository.default_branch }}
+          SCHEDULED: ${{ github.event_name == 'schedule' }}
+          BRANCHES: ${{ inputs.branches }}
+          APPLY: ${{ inputs.apply }}
+          ARCHIVE: ${{ inputs.archive }}
+          MAX_DELETE: ${{ inputs.max_delete || 250 }}
+        run: |
+          set -euo pipefail
+          main_tree=$(git rev-parse "refs/remotes/origin/${MAIN}^{tree}")
+
+          open_refs_file=$(mktemp)
+          merged_tips_file=$(mktemp)
+          acted_rows_file=$(mktemp)
+          branch_list_file=$(mktemp)
+          trap 'rm -f "$open_refs_file" "$merged_tips_file" "$acted_rows_file" "$branch_list_file"' EXIT
+
+          # Bulk-fetch all open PR head and base branch names once (fail-closed if GitHub cannot be read).
+          gh api --paginate "repos/${REPO}/pulls?state=open&per_page=100" \
+            --jq '.[] | .head.ref, .base.ref' | sort -u > "$open_refs_file"
+
+          # Bulk-fetch recent merged PR (head.ref, head.sha) pairs once (last 500 closed PRs = <=5 API calls).
+          # Older squash-merged branches are caught locally via merge-tree / ancestor checks with zero API calls.
+          for page in 1 2 3 4 5; do
+            page_json=$(gh api "repos/${REPO}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}")
+            count=$(jq 'length' <<<"$page_json")
+            [ "$count" -gt 0 ] || break
+            jq -r '.[] | select(.merged_at != null) | "\(.head.ref)\t\(.head.sha)"' <<<"$page_json" >> "$merged_tips_file"
+            [ "$count" -eq 100 ] || break
+          done
+          sort -u -o "$merged_tips_file" "$merged_tips_file"
+
+          if ! [[ "$MAX_DELETE" =~ ^[0-9]+$ ]] || [ "$MAX_DELETE" -lt 1 ]; then
+            MAX_DELETE=250
+          fi
+
+          scan_all=false
+          day_ago=$(( $(date +%s) - 86400 ))
+          if [ "$SCHEDULED" = true ]; then
+            APPLY=true ARCHIVE=true scan_all=true
+          elif [ -z "${BRANCHES//[[:space:]]/}" ]; then
+            scan_all=true
+          fi
+
+          if [ "$scan_all" = true ]; then
+            git for-each-ref --exclude='refs/remotes/origin/HEAD' --format='%(refname:lstrip=3)' refs/remotes/origin > "$branch_list_file"
+          else
+            IFS=',' read -ra raw_names <<<"$BRANCHES"
+            for raw in "${raw_names[@]}"; do
+              trimmed=${raw//[[:space:]]/}
+              [ -n "$trimmed" ] && printf '%s\n' "$trimmed"
+            done | awk '!seen[$0]++' > "$branch_list_file"
+          fi
+
+          scanned=0
+          deleted=0
+          would_delete=0
+          kept_protected=0
+          kept_recent=0
+          kept_open_pr=0
+          kept_unmerged=0
+          kept_other=0
+          deferred_cap=0
+          summary_rows=0
+          max_summary_rows=300
+
+          record_acted_row() {
+            if [ "$summary_rows" -lt "$max_summary_rows" ]; then
+              printf '| `%s` | %s |\n' "$1" "$2" >> "$acted_rows_file"
+              summary_rows=$((summary_rows + 1))
+            fi
+          }
+
+          while IFS= read -r b; do
+            [ -n "$b" ] || continue
+            scanned=$((scanned + 1))
+
+            if [ "$b" = "$MAIN" ] || [ "$b" = HEAD ] || ! git check-ref-format "refs/heads/$b"; then
+              kept_protected=$((kept_protected + 1))
+              [ "$scan_all" = false ] && record_acted_row "$b" "kept: not a branch name this run may delete"
+              continue
+            fi
+            case "$b" in
+              staging|stable|gh-pages|release/*|deploy/*|proof/*|pictures/*|figma-render/*|blocks/*)
+                kept_protected=$((kept_protected + 1))
+                [ "$scan_all" = false ] && record_acted_row "$b" "kept: a name others read"
+                continue
+                ;;
+            esac
+
+            if ! sha=$(git rev-parse --verify --quiet "refs/remotes/origin/$b"); then
+              kept_other=$((kept_other + 1))
+              [ "$scan_all" = false ] && record_acted_row "$b" "kept: no such branch"
+              continue
+            fi
+
+            if [ "$scan_all" = true ] && [ "$(git log -1 --format=%ct "$sha")" -gt "$day_ago" ]; then
+              kept_recent=$((kept_recent + 1))
+              continue
+            fi
+
+            if grep -Fqx -- "$b" "$open_refs_file"; then
+              kept_open_pr=$((kept_open_pr + 1))
+              [ "$scan_all" = false ] && record_acted_row "$b" "kept: an open pull request uses it"
+              continue
+            fi
+
+            why=""
+            tag=""
+            is_ancestor=false
+            if git merge-base --is-ancestor "$sha" "refs/remotes/origin/$MAIN"; then
+              is_ancestor=true
+            fi
+
+            # Full-repo scans (scheduled or blank `branches`) ONLY touch provably landed branches — never unmerged work in flight.
+            if [ "$scan_all" = true ]; then
+              if [ "$is_ancestor" = true ]; then
+                why="$MAIN holds its tip"
+              elif grep -Fqx -- "$(printf '%s\t%s' "$b" "$sha")" "$merged_tips_file"; then
+                why="its pull request merged"
+              elif git merge-base "refs/remotes/origin/$MAIN" "$sha" >/dev/null 2>&1 \
+                && tree=$(git merge-tree --write-tree "refs/remotes/origin/$MAIN" "$sha" 2>/dev/null) \
+                && [ "$(head -n1 <<<"$tree")" = "$main_tree" ]; then
+                why="every change is already on $MAIN"
+              else
+                kept_unmerged=$((kept_unmerged + 1))
+                continue
+              fi
+              # Full-repo scans always archive non-ancestor tips (squash-merged / zero-diff) before delete so history is preserved.
+              if [ "$is_ancestor" = false ]; then
+                tag="archive/$b"
+              fi
+            else
+              if [ "$is_ancestor" = true ]; then
+                why=""
+              elif ! git merge-base "refs/remotes/origin/$MAIN" "$sha" >/dev/null 2>&1; then
+                why="it shares no common ancestor with $MAIN"
+              elif ! tree=$(git merge-tree --write-tree "refs/remotes/origin/$MAIN" "$sha" 2>/dev/null); then
+                why="it conflicts with $MAIN, so it holds something $MAIN does not"
+              elif [ "$(head -n1 <<<"$tree")" != "$main_tree" ]; then
+                why="merging it into $MAIN would change files"
+              fi
+              if [ -n "$why" ] && [ "$ARCHIVE" != true ]; then
+                kept_unmerged=$((kept_unmerged + 1))
+                record_acted_row "$b" "kept: $why"
+                continue
+              fi
+              if [ "$ARCHIVE" = true ] && [ "$is_ancestor" = false ]; then
+                tag="archive/$b"
+              fi
+            fi
+            why=${why:-every change is on $MAIN}
+
+            if [ "$APPLY" != true ]; then
+              would_delete=$((would_delete + 1))
+              verdict="would ${tag:+archive as $tag, then }delete: $why ($sha)"
+              echo "$b: $verdict"
+              record_acted_row "$b" "$verdict"
+              continue
+            fi
+
+            if [ "$deleted" -ge "$MAX_DELETE" ]; then
+              deferred_cap=$((deferred_cap + 1))
+              continue
+            fi
+
+            # A tag push never overwrites: an archive tag of the same name at another commit stops it, and the branch is kept.
+            if [ -n "$tag" ] && ! git push --quiet origin "$sha:refs/tags/$tag"; then
+              kept_other=$((kept_other + 1))
+              verdict="kept: the tag $tag could not be made (a tag of that name exists, or the commit changes workflow files this token may not push)"
+              echo "$b: $verdict"
+              record_acted_row "$b" "$verdict"
+              continue
+            fi
+
+            if git push --quiet --force-with-lease="refs/heads/$b:$sha" origin ":refs/heads/$b"; then
+              deleted=$((deleted + 1))
+              verdict="${tag:+archived as $tag and }deleted: $why ($sha)"
+              echo "$b: $verdict"
+              record_acted_row "$b" "$verdict"
+            else
+              kept_other=$((kept_other + 1))
+              verdict="kept: ${tag:+archived as $tag, but }the delete was refused (it moved, or a rule protects it)"
+              echo "$b: $verdict"
+              record_acted_row "$b" "$verdict"
+            fi
+          done < "$branch_list_file"
+
+          {
+            echo "### Branch prune summary (${REPO})"
+            echo ""
+            archive_note="${ARCHIVE}"
+            [ "$scan_all" = true ] && archive_note="non-ancestor landed only (unmerged always kept)"
+            echo "- **Mode:** scheduled=${SCHEDULED}, scan_all=${scan_all}, apply=${APPLY}, archive=${archive_note}, cap=${MAX_DELETE}"
+            echo "- **Scanned:** ${scanned} remote branches"
+            echo "- **Deleted:** ${deleted} · **Would delete (dry run):** ${would_delete} · **Deferred by cap:** ${deferred_cap}"
+            echo "- **Kept:** ${kept_unmerged} unmerged/in-flight · ${kept_open_pr} open PR · ${kept_recent} pushed <24h · ${kept_protected} protected · ${kept_other} other"
+            if [ "$deferred_cap" -gt 0 ]; then
+              echo ""
+              echo "> Reached per-run cap (${MAX_DELETE}). ${deferred_cap} additional qualifying branches remain and will be pruned on the next run."
+            fi
+            if [ -s "$acted_rows_file" ]; then
+              echo ""
+              echo "| Branch | Verdict |"
+              echo "|---|---|"
+              cat "$acted_rows_file"
+              if [ "$summary_rows" -ge "$max_summary_rows" ]; then
+                echo ""
+                echo "_Table truncated to first ${max_summary_rows} entries; see full job log for all acted-on branches._"
+              fi
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
