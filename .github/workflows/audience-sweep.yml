@@ -24,7 +24,7 @@ jobs:
       - name: Run audience research sweep
         id: sweep
         env:
-          RESEARCHER_URL: ${{ vars.RESEARCHER_URL || 'https://gpt-researcher-api-production.up.railway.app' }}
+          RESEARCHER_URL: ${{ vars.RESEARCHER_URL || 'https://hlt-research-api.onrender.com' }}
           API_AUTH_KEY: ${{ secrets.API_AUTH_KEY }}
         run: |
           set -euo pipefail
