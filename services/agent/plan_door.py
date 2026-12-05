@@ -179,11 +179,12 @@ def responses_request(
             replay.append(dict(message))
     text_format = _text_format(body.get("response_format"))
     if text_format and text_format["type"] == "json_object":
-        # The plan refuses JSON mode (invalid_request_error) unless the word "json" appears in the
-        # instructions or the input; the Gateway is lenient, so callers' prompts often leave it out.
-        said = " ".join(instructions + [_text_of(m.get("content")) for m in replay]).lower()
+        # The plan refuses JSON mode (invalid_request_error: "Response input messages must contain the
+        # word 'json'") unless an input message says json; the instructions do not count, and callers
+        # often say it only in their system prompt. So the note goes into the input itself.
+        said = " ".join(_text_of(m.get("content")) for m in replay).lower()
         if "json" not in said:
-            instructions.append(JSON_MODE_INSTRUCTION)
+            replay.insert(0, {"role": "user", "content": JSON_MODE_INSTRUCTION})
     request: dict[str, Any] = {
         "model": slug,
         "instructions": "\n\n".join(instructions) or DEFAULT_INSTRUCTIONS,
