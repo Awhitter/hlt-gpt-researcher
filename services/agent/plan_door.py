@@ -37,6 +37,7 @@ PROVIDER = "openai-codex"
 # Katailyst names OpenAI models the Gateway way; the plan knows the bare slug.
 MODEL_PREFIX = "openai/"
 DEFAULT_INSTRUCTIONS = "You are a helpful assistant."
+JSON_MODE_INSTRUCTION = "Answer with one JSON object and nothing else."
 CALL_TIMEOUT_SECONDS = 300.0
 MODELS_CACHE_SECONDS = 600.0
 # Tight per-account budget so a multi-account union finishes well inside Katailyst's 3s /models read timeout.
@@ -176,6 +177,13 @@ def responses_request(
                 instructions.append(text)
         else:
             replay.append(dict(message))
+    text_format = _text_format(body.get("response_format"))
+    if text_format and text_format["type"] == "json_object":
+        # The plan refuses JSON mode (invalid_request_error) unless the word "json" appears in the
+        # instructions or the input; the Gateway is lenient, so callers' prompts often leave it out.
+        said = " ".join(instructions + [_text_of(m.get("content")) for m in replay]).lower()
+        if "json" not in said:
+            instructions.append(JSON_MODE_INSTRUCTION)
     request: dict[str, Any] = {
         "model": slug,
         "instructions": "\n\n".join(instructions) or DEFAULT_INSTRUCTIONS,
@@ -204,7 +212,6 @@ def responses_request(
             request["tool_choice"] = choice
         if isinstance(body.get("parallel_tool_calls"), bool):
             request["parallel_tool_calls"] = body["parallel_tool_calls"]
-    text_format = _text_format(body.get("response_format"))
     if text_format:
         request["text"] = {"format": text_format}
     effort = _effort(body)
@@ -261,7 +268,8 @@ def collect_response(events: Iterator[dict[str, Any]]) -> dict[str, Any]:
             error = failed.get("error") if isinstance(failed.get("error"), dict) else failed
             code = str(error.get("code") or error.get("type") or "plan_failed")
             status = 429 if "limit" in code or "quota" in code else 502
-            raise PlanDoorError(status, code, "the plan did not finish this call")
+            reason = str(error.get("message") or "").strip()[:200]
+            raise PlanDoorError(status, code, reason or "the plan did not finish this call")
     if final is None:
         raise PlanDoorError(502, "plan_incomplete", "the plan's answer ended early")
     if not items and isinstance(final.get("output"), list):
@@ -779,7 +787,7 @@ def install(app: Any, door: PlanDoor | None = None, *, keeper: bool | None = Non
         try:
             completion = await anyio.to_thread.run_sync(door.complete, body, limiter=lane)
         except PlanDoorError as error:
-            logger.info("plan door: %s (%s) after %.1fs", error.kind, error.status, time.monotonic() - started)
+            logger.info("plan door: %s (%s) after %.1fs: %s", error.kind, error.status, time.monotonic() - started, error.message)
             door.note_failure(error.kind, error.status)
             return refusal(error)
         except httpx.HTTPError as error:

@@ -149,6 +149,30 @@ def test_request_moves_system_text_to_instructions_and_drops_what_the_plan_refus
         assert refused not in request
 
 
+def test_json_mode_names_json_when_the_caller_did_not():
+    # The plan refuses JSON mode unless "json" appears somewhere; the Vault's prompts leave it out.
+    request = door_module.responses_request(
+        {**BODY, "response_format": {"type": "json_object"}}, to_input=plain_input
+    )
+    assert request["text"] == {"format": {"type": "json_object"}}
+    assert request["instructions"] == "You are Julius.\n\n" + door_module.JSON_MODE_INSTRUCTION
+    said = {**BODY, "messages": [*BODY["messages"][:-1], {"role": "user", "content": "Reply in JSON."}]}
+    request = door_module.responses_request({**said, "response_format": {"type": "json_object"}}, to_input=plain_input)
+    assert request["instructions"] == "You are Julius."
+    plain = door_module.responses_request(BODY, to_input=plain_input)
+    assert plain["instructions"] == "You are Julius." and "text" not in plain
+
+
+def test_a_failed_call_keeps_the_plans_reason():
+    events = iter([{"type": "response.failed", "response": {"error": {"code": "invalid_request_error", "message": "Bad format."}}}])
+    try:
+        door_module.collect_response(events)
+    except door_module.PlanDoorError as error:
+        assert (error.status, error.kind, error.message) == (502, "invalid_request_error", "Bad format.")
+    else:
+        raise AssertionError("expected a refusal")
+
+
 def test_a_model_that_is_not_openai_never_reaches_the_plan():
     seen = []
     door = make_door(FakePool(["a"]), lambda _r: httpx.Response(200, text=finished()), seen)
