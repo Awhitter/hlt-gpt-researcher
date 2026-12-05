@@ -149,16 +149,23 @@ def test_request_moves_system_text_to_instructions_and_drops_what_the_plan_refus
         assert refused not in request
 
 
-def test_json_mode_names_json_when_the_caller_did_not():
-    # The plan refuses JSON mode unless "json" appears somewhere; the Vault's prompts leave it out.
+def test_json_mode_names_json_in_the_input_when_the_caller_did_not():
+    # The plan refuses JSON mode unless an input message says "json"; instructions do not count.
     request = door_module.responses_request(
         {**BODY, "response_format": {"type": "json_object"}}, to_input=plain_input
     )
     assert request["text"] == {"format": {"type": "json_object"}}
-    assert request["instructions"] == "You are Julius.\n\n" + door_module.JSON_MODE_INSTRUCTION
+    assert request["instructions"] == "You are Julius."
+    assert request["input"][0] == {"role": "user", "content": door_module.JSON_MODE_INSTRUCTION}
+    assert "json" in " ".join(str(m.get("content")) for m in request["input"]).lower()
+    # Saying it only in the system prompt is not enough for the plan.
+    system_only = {**BODY, "messages": [{"role": "system", "content": "Reply in JSON."}, *BODY["messages"][1:]]}
+    request = door_module.responses_request({**system_only, "response_format": {"type": "json_object"}}, to_input=plain_input)
+    assert request["input"][0]["content"] == door_module.JSON_MODE_INSTRUCTION
     said = {**BODY, "messages": [*BODY["messages"][:-1], {"role": "user", "content": "Reply in JSON."}]}
     request = door_module.responses_request({**said, "response_format": {"type": "json_object"}}, to_input=plain_input)
     assert request["instructions"] == "You are Julius."
+    assert all(m.get("content") != door_module.JSON_MODE_INSTRUCTION for m in request["input"])
     plain = door_module.responses_request(BODY, to_input=plain_input)
     assert plain["instructions"] == "You are Julius." and "text" not in plain
 
