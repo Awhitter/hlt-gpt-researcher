@@ -274,6 +274,8 @@ one per account), so it also answers model calls for Katailyst's own runner (`pl
 | `POST /plan/v1/chat/completions` | One OpenAI chat-completions call (tools, JSON schema, reasoning effort) answered on a plan |
 | `GET /plan/v1/models` | The models the signed-in plan offers, from Codex's own list (kept ten minutes) |
 | `GET /plan/v1/accounts` | How many plan accounts are signed in, how many can answer now, and each one's state and sign-in expiry (by position, never by email) |
+| `POST /plan/v1/oauth/start` | Starts a browser PKCE S256 ChatGPT sign-in challenge (15-minute TTL, bounded pending store) without returning `code_verifier` |
+| `POST /plan/v1/oauth/exchange` | Exchanges the pasted callback URL or authorization code at OpenAI, atomically adds or deduplicates the seat in `$HERMES_HOME/auth.json`, invalidates the `/models` cache, and returns the redacted accounts summary |
 
 Each route needs `Authorization: Bearer $HLT_PLAN_DOOR_TOKEN`. The door asks the Codex Responses
 endpoint with the credential pool's current account. An account that answers 402 or 429, reports a
@@ -288,8 +290,10 @@ The sign-ins live in `$HERMES_HOME/auth.json` on the `/data` disk, so a deploy o
 them. Hermes refreshes an account only when it is about to use one, and fill-first leaves the later
 accounts idle for days, so a keeper thread checks every six hours and refreshes any sign-in that
 runs out within three days; one that cannot be refreshed shows as `signed_out` on
-`/plan/v1/accounts` and in the log. Another account is added with `hermes auth add openai-codex`
-in the server's shell and joins the rotation on the next call, with no deploy. Any status other than 200 tells Katailyst to
+`/plan/v1/accounts` and in the log. Another account is added either from Katailyst's Service keys page
+via `POST /plan/v1/oauth/start` + `POST /plan/v1/oauth/exchange` (browser PKCE sign-in) or with
+`hermes auth add openai-codex` in the server's shell, and joins the rotation on the next call with no
+restart or deploy. Any status other than 200 tells Katailyst to
 use its Gateway for that call: 404 for a model the plan does not offer, 429 when every account is
 resting, 502 when the plan errs. A stream request is answered once the plan has finished, so a
 failure is always a status code and never a cut stream. Temperature, top-p and token limits are

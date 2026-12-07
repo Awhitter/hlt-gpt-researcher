@@ -166,7 +166,10 @@ def gateway_command(verbosity: str = GATEWAY_VERBOSITY) -> list[str]:
 
 app = FastAPI(title="HLT agent")
 # Katailyst's agents ask the ChatGPT plans signed in here first (plan_door.py).
-plan_door.install(app)
+plan_door.install(
+    app,
+    on_accounts_changed=lambda: invalidate_model_route_readiness_cache(),
+)
 
 
 class GatewaySupervisor:

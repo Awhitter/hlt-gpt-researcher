@@ -405,6 +405,11 @@ class PlanDoor:
             "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         }
 
+    def invalidate_models_cache(self) -> None:
+        """Drop the cached model union and per-account map so a new seat is visible immediately."""
+        with self._cache_lock:
+            self._models_cache = None
+
     def _known_models(self, entry_id: str) -> frozenset[str] | None:
         now = self._clock()
         with self._cache_lock:
@@ -743,8 +748,43 @@ def _start_keeper(door: PlanDoor) -> None:
     threading.Thread(target=run, name="plan-door-keeper", daemon=True).start()
 
 
-def install(app: Any, door: PlanDoor | None = None, *, keeper: bool | None = None) -> PlanDoor:
-    """Add the door's three routes to the server's FastAPI app, and start the sign-in keeper.
+def _load_oauth_module() -> Any:
+    import sys
+
+    existing = sys.modules.get("plan_door_oauth")
+    if existing is not None:
+        return existing
+    try:
+        import plan_door_oauth  # type: ignore[import-not-found]
+
+        return plan_door_oauth
+    except ImportError:
+        import importlib.util
+        from pathlib import Path
+
+        sibling = Path(__file__).resolve().with_name("plan_door_oauth.py")
+        spec = importlib.util.spec_from_file_location("plan_door_oauth", sibling)
+        if spec is None or spec.loader is None:
+            raise
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["plan_door_oauth"] = module
+        try:
+            spec.loader.exec_module(module)
+        except Exception:
+            sys.modules.pop("plan_door_oauth", None)
+            raise
+        return module
+
+
+def install(
+    app: Any,
+    door: PlanDoor | None = None,
+    *,
+    keeper: bool | None = None,
+    oauth_manager: Any | None = None,
+    on_accounts_changed: Callable[[], None] | None = None,
+) -> PlanDoor:
+    """Add the door's routes to the server's FastAPI app, and start the sign-in keeper.
 
     The keeper runs only where the door is switched on (its key is set) unless told otherwise.
     """
@@ -756,19 +796,42 @@ def install(app: Any, door: PlanDoor | None = None, *, keeper: bool | None = Non
     from fastapi.responses import JSONResponse, StreamingResponse
 
     door = door or PlanDoor()
+    oauth_mod = _load_oauth_module()
+    oauth = oauth_manager or oauth_mod.PlanDoorOAuthManager()
     lane = anyio.CapacityLimiter(CONCURRENT_CALLS)
+    no_store_headers = {"Cache-Control": "no-store"}
     if keeper:
         _start_keeper(door)
 
-    def refusal(error: PlanDoorError) -> JSONResponse:
-        return JSONResponse(error.body(), status_code=error.status)
+    def refusal(error: PlanDoorError, *, no_store: bool = False) -> JSONResponse:
+        return JSONResponse(
+            error.body(),
+            status_code=error.status,
+            headers=no_store_headers if no_store else None,
+        )
 
-    def closed(authorization: str | None) -> JSONResponse | None:
+    def closed(authorization: str | None, *, no_store: bool = False) -> JSONResponse | None:
         if not door_token():
-            return refusal(PlanDoorError(503, "plan_door_off", "the plan door is not configured"))
+            return refusal(
+                PlanDoorError(503, "plan_door_off", "the plan door is not configured"),
+                no_store=no_store,
+            )
         if not authorized(authorization):
-            return refusal(PlanDoorError(401, "unauthorized", "unauthorized"))
+            return refusal(
+                PlanDoorError(401, "unauthorized", "unauthorized"),
+                no_store=no_store,
+            )
         return None
+
+    async def accounts_payload() -> dict[str, Any]:
+        summary = await run_in_threadpool(door.accounts)
+        # How busy the door is (a call past the capacity is refused as door_full) and its last miss.
+        return {
+            **summary,
+            "callsRunning": int(lane.borrowed_tokens),
+            "callCapacity": CONCURRENT_CALLS,
+            "lastFailure": door.last_failure,
+        }
 
     @app.post("/plan/v1/chat/completions")
     async def plan_chat_completions(request: Request, authorization: str | None = Header(default=None)):
@@ -816,13 +879,25 @@ def install(app: Any, door: PlanDoor | None = None, *, keeper: bool | None = Non
     async def plan_accounts(authorization: str | None = Header(default=None)):
         if (shut := closed(authorization)) is not None:
             return shut
-        summary = await run_in_threadpool(door.accounts)
-        # How busy the door is (a call past the capacity is refused as door_full) and its last miss.
-        return JSONResponse({
-            **summary,
-            "callsRunning": int(lane.borrowed_tokens),
-            "callCapacity": CONCURRENT_CALLS,
-            "lastFailure": door.last_failure,
-        })
+        return JSONResponse(await accounts_payload())
+
+    def _on_seat_saved() -> None:
+        door.invalidate_models_cache()
+        if on_accounts_changed is not None:
+            try:
+                on_accounts_changed()
+            except Exception as error:  # noqa: BLE001 — seat is already saved on disk
+                logger.warning("plan door oauth: accounts-changed hook failed (%s)", type(error).__name__)
+
+    oauth_mod.install_oauth_routes(
+        app,
+        oauth=oauth,
+        closed=lambda auth: closed(auth, no_store=True),
+        refusal=lambda status, kind, message: refusal(
+            PlanDoorError(status, kind, message), no_store=True
+        ),
+        accounts_payload=accounts_payload,
+        on_seat_saved=_on_seat_saved,
+    )
 
     return door
