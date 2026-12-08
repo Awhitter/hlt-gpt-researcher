@@ -599,13 +599,96 @@ def stream_chunks(completion: Mapping[str, Any]) -> Iterator[str]:
 
 
 def responses_stream_chunks(response: Mapping[str, Any]) -> Iterator[str]:
-    """One finished Responses answer as SSE events, ending with ``response.completed`` and ``[DONE]``."""
-    for item in response.get("output") or []:
-        if isinstance(item, Mapping):
-            event = {"type": "response.output_item.done", "item": dict(item)}
-            yield f"event: response.output_item.done\ndata: {json.dumps(event)}\n\n"
+    """One finished Responses answer as OpenAI Responses SSE events, ending with ``[DONE]``."""
+    seq = 0
+
+    def emit(event_type: str, payload: dict[str, Any]) -> str:
+        nonlocal seq
+        body = {"type": event_type, "sequence_number": seq, **payload}
+        seq += 1
+        return f"event: {event_type}\ndata: {json.dumps(body)}\n\n"
+
+    initial_response = {**dict(response), "status": "in_progress", "output": []}
+    yield emit("response.created", {"response": initial_response})
+
+    for output_index, raw_item in enumerate(response.get("output") or []):
+        if not isinstance(raw_item, Mapping):
+            continue
+        item = dict(raw_item)
+        kind = item.get("type")
+        item_id = str(item.get("id") or f"item_{output_index}")
+
+        if kind == "message":
+            added_item = {**item, "id": item_id, "status": "in_progress", "content": []}
+            yield emit("response.output_item.added", {"output_index": output_index, "item": added_item})
+            for content_index, raw_part in enumerate(item.get("content") or []):
+                if not isinstance(raw_part, Mapping):
+                    continue
+                part = dict(raw_part)
+                part_type = part.get("type")
+                if part_type in {"output_text", "text"}:
+                    text = str(part.get("text") or "")
+                    added_part = {**part, "type": "output_text", "text": "", "annotations": list(part.get("annotations") or [])}
+                    yield emit(
+                        "response.content_part.added",
+                        {"item_id": item_id, "output_index": output_index, "content_index": content_index, "part": added_part},
+                    )
+                    if text:
+                        yield emit(
+                            "response.output_text.delta",
+                            {
+                                "item_id": item_id,
+                                "output_index": output_index,
+                                "content_index": content_index,
+                                "delta": text,
+                                "logprobs": [],
+                            },
+                        )
+                    yield emit(
+                        "response.output_text.done",
+                        {
+                            "item_id": item_id,
+                            "output_index": output_index,
+                            "content_index": content_index,
+                            "text": text,
+                            "logprobs": [],
+                        },
+                    )
+                    done_part = {**part, "type": "output_text", "text": text, "annotations": list(part.get("annotations") or [])}
+                    yield emit(
+                        "response.content_part.done",
+                        {"item_id": item_id, "output_index": output_index, "content_index": content_index, "part": done_part},
+                    )
+                else:
+                    yield emit(
+                        "response.content_part.added",
+                        {"item_id": item_id, "output_index": output_index, "content_index": content_index, "part": part},
+                    )
+                    yield emit(
+                        "response.content_part.done",
+                        {"item_id": item_id, "output_index": output_index, "content_index": content_index, "part": part},
+                    )
+            yield emit("response.output_item.done", {"output_index": output_index, "item": {**item, "id": item_id}})
+        elif kind == "function_call":
+            arguments = str(item.get("arguments") or "")
+            added_call = {**item, "id": item_id, "status": "in_progress", "arguments": ""}
+            yield emit("response.output_item.added", {"output_index": output_index, "item": added_call})
+            if arguments:
+                yield emit(
+                    "response.function_call_arguments.delta",
+                    {"item_id": item_id, "output_index": output_index, "delta": arguments},
+                )
+            yield emit(
+                "response.function_call_arguments.done",
+                {"item_id": item_id, "output_index": output_index, "arguments": arguments},
+            )
+            yield emit("response.output_item.done", {"output_index": output_index, "item": {**item, "id": item_id}})
+        else:
+            yield emit("response.output_item.added", {"output_index": output_index, "item": item})
+            yield emit("response.output_item.done", {"output_index": output_index, "item": item})
+
     terminal = "response.incomplete" if response.get("status") == "incomplete" else "response.completed"
-    yield f"event: {terminal}\ndata: {json.dumps({'type': terminal, 'response': dict(response)})}\n\n"
+    yield emit(terminal, {"response": dict(response)})
     yield "data: [DONE]\n\n"
 
 
@@ -662,6 +745,7 @@ class _FirstTokenStream(httpcore.NetworkStream):
     ) -> httpcore.NetworkStream:
         effective = self._backend._remaining(timeout)
         if effective == 0.0:
+            self.close()
             raise httpcore.ConnectTimeout("timed out waiting for first token")
         tls_stream = self._inner.start_tls(
             ssl_context, server_hostname=server_hostname, timeout=effective

@@ -1208,3 +1208,99 @@ def test_degraded_lower_tier_seat_does_not_mask_unsupported_model_as_timeout():
         door.complete({**BODY, "model": "openai/gpt-99"})
     assert unsupported_err.value.status == 404
     assert unsupported_err.value.kind == "model_not_on_plan"
+
+
+def test_responses_stream_chunks_emits_valid_openai_responses_sse_lifecycle():
+    from services.agent.plan_door import responses_stream_chunks
+
+    sample = {
+        "id": "resp_123",
+        "object": "response",
+        "created_at": 1700000000,
+        "status": "completed",
+        "model": "gpt-6.2-astra",
+        "output": [
+            {
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "status": "completed",
+                "content": [{"type": "output_text", "text": "Hello nurse!", "annotations": []}],
+            },
+            {
+                "id": "fc_1",
+                "type": "function_call",
+                "call_id": "call_1",
+                "name": "lookup_hospital",
+                "arguments": '{"name":"MercyOne"}',
+                "status": "completed",
+            },
+        ],
+        "usage": {"input_tokens": 5, "output_tokens": 4, "total_tokens": 9},
+    }
+
+    chunks = list(responses_stream_chunks(sample))
+    assert chunks[-1] == "data: [DONE]\n\n"
+
+    events = []
+    for chunk in chunks[:-1]:
+        data_lines = [line[6:] for line in chunk.splitlines() if line.startswith("data: ")]
+        assert len(data_lines) == 1
+        events.append(json.loads(data_lines[0]))
+
+    types = [e["type"] for e in events]
+    assert types == [
+        "response.created",
+        "response.output_item.added",
+        "response.content_part.added",
+        "response.output_text.delta",
+        "response.output_text.done",
+        "response.content_part.done",
+        "response.output_item.done",
+        "response.output_item.added",
+        "response.function_call_arguments.delta",
+        "response.function_call_arguments.done",
+        "response.output_item.done",
+        "response.completed",
+    ]
+    assert [e["sequence_number"] for e in events] == list(range(len(events)))
+    text_delta = next(e for e in events if e["type"] == "response.output_text.delta")
+    assert text_delta["delta"] == "Hello nurse!"
+    assert text_delta["output_index"] == 0
+    assert text_delta["content_index"] == 0
+    assert text_delta["item_id"] == "msg_1"
+    fn_delta = next(e for e in events if e["type"] == "response.function_call_arguments.delta")
+    assert fn_delta["delta"] == '{"name":"MercyOne"}'
+    assert fn_delta["output_index"] == 1
+    assert fn_delta["item_id"] == "fc_1"
+
+
+def test_first_token_stream_start_tls_closes_socket_on_expired_deadline():
+    import httpcore
+    from services.agent.plan_door import _FirstTokenBackend, _FirstTokenStream
+
+    class DummyStream(httpcore.NetworkStream):
+        def __init__(self):
+            self.closed = False
+
+        def read(self, max_bytes: int, timeout: float | None = None) -> bytes:
+            return b""
+
+        def write(self, buffer: bytes, timeout: float | None = None) -> None:
+            return None
+
+        def close(self) -> None:
+            self.closed = True
+
+        def start_tls(self, ssl_context, server_hostname=None, timeout=None):
+            raise AssertionError("start_tls should not run after deadline expired")
+
+    now = [100.0]
+    backend = _FirstTokenBackend(clock=lambda: now[0])
+    backend.arm(100.0)  # already expired
+    inner = DummyStream()
+    wrapped = _FirstTokenStream(inner, backend)
+
+    with pytest.raises(httpcore.ConnectTimeout):
+        wrapped.start_tls(ssl_context=None, server_hostname="example.com", timeout=5.0)
+    assert inner.closed is True
