@@ -128,6 +128,8 @@ leave your file alone and say so in `/health`.
 | `HLT_AGENT_PUBLIC_ORIGIN` | Exact HTTPS origin used by K2's one-click computer handoff |
 | `OPENCLAW_HQ_HOOK_TOKEN` | Shared strong bearer for K2's hosted-agent hook and Hermes' loopback run API |
 | `HLT_PLAN_DOOR_TOKEN` | Bearer for the plan door (below). Unset, the door answers 503 and Katailyst uses its Gateway |
+| `PLAN_DOOR_CONCURRENT_CALLS` | Max in-flight Plan Door calls (default `24`, clamped `4..64`); reflected in `callCapacity` and `/models` parallelism |
+| `PLAN_DOOR_FIRST_TOKEN_TIMEOUT_S` | Seconds a ChatGPT OAuth seat may stall before headers / first SSE event before transiently degrading and failing over to the next healthy seat (default `5.0`, clamped `0.05..60.0`) |
 | `K2_ACTIVATION_POLL_SECONDS` | Optional offline-to-active polling interval, bounded to 5–300 seconds (default 10) |
 | `AGENT_SOCKET_FAILURE_TOLERANCE` | Consecutive Socket Mode connect failures before the observed state reads disconnected (default 5) |
 | `AGENT_SOCKET_DEAD_RESTART_SECONDS` | Watchdog: bounce the gateway child after this long of observed socket outage so a live process with a dead transport cannot stay deaf for days (default 900; `0` disables) |
@@ -271,7 +273,8 @@ one per account), so it also answers model calls for Katailyst's own runner (`pl
 
 | Route | What it does |
 |---|---|
-| `POST /plan/v1/chat/completions` | One OpenAI chat-completions call (tools, JSON schema, reasoning effort) answered on a plan |
+| `POST /plan/v1/chat/completions` | One OpenAI chat-completions call (tools, JSON schema, `reasoning_effort` / `reasoning.effort` passthrough) answered on a plan |
+| `POST /plan/v1/responses` | One OpenAI Responses API call (`input`, `instructions`, tools, `text`, `reasoning_effort` / `reasoning.effort` passthrough) answered on a plan |
 | `GET /plan/v1/models` | The models the signed-in plan offers, from Codex's own list (kept ten minutes) |
 | `GET /plan/v1/accounts` | How many plan accounts are signed in, how many can answer now, and each one's state and sign-in expiry (by position, never by email) |
 | `POST /plan/v1/oauth/start` | Starts a browser PKCE S256 ChatGPT sign-in challenge (15-minute TTL, bounded pending store) without returning `code_verifier` |
@@ -282,9 +285,15 @@ endpoint with the credential pool's current account. An account that answers 402
 usage limit mid-answer, or is refused by name with a 403, rests until the reset time the plan gives
 and the next account is asked, so the plans are used one after another (Hermes' fill-first order).
 A 401 first refreshes that account's sign-in and asks it once more. A 403 page from the edge rests
-nobody: it is about this server's address, not an account. At most eight plan calls run at once,
-in their own lane so `/health` never waits behind them; a ninth is answered 503 and goes to the
-Gateway, without resting the plans.
+nobody: it is about this server's address, not an account. If a seat stalls before returning headers
+or its first SSE event past `PLAN_DOOR_FIRST_TOKEN_TIMEOUT_S` (default `5.0`s), that seat enters a
+short in-memory cooldown (`degraded`) and the call fails over to the next healthy seat without
+hanging for 60 seconds; once the first SSE event arrives, long-thinking calls keep the full 300s
+budget. At most 24 plan calls run at once by default (`PLAN_DOOR_CONCURRENT_CALLS`, clamped `4..64`),
+in their own lane so `/health` never waits behind them; a call past capacity is answered `503 door_full`
+and goes to the Gateway, without resting the plans. Incoming `reasoning_effort` (or `reasoning.effort`)
+is validated and clamped to the model's Codex vocabulary (`low`..`max` for `gpt-6.2-astra` and
+GPT-6.x models), and omitted cleanly when not sent.
 
 The sign-ins live in `$HERMES_HOME/auth.json` on the `/data` disk, so a deploy or restart keeps
 them. Hermes refreshes an account only when it is about to use one, and fill-first leaves the later

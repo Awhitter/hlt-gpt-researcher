@@ -19,6 +19,7 @@ import base64
 import hmac
 import json
 import logging
+import math
 import os
 import threading
 import time
@@ -27,6 +28,7 @@ from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+import httpcore
 import httpx
 
 logger = logging.getLogger("plan_door")
@@ -44,11 +46,80 @@ MODELS_CACHE_SECONDS = 600.0
 MODELS_ACCOUNT_TIMEOUT = httpx.Timeout(2.0, connect=1.5)
 # Plan calls in flight at once. Each holds a worker thread for up to minutes, so they get their own
 # lane and never queue the server's health check behind them; a call beyond it goes to the Gateway.
-CONCURRENT_CALLS = 8
+CONCURRENT_CALLS_ENV = "PLAN_DOOR_CONCURRENT_CALLS"
+DEFAULT_CONCURRENT_CALLS = 24
+MIN_CONCURRENT_CALLS = 4
+MAX_CONCURRENT_CALLS = 64
+# How long a seat may stall before returning headers / its first SSE event before failing over.
+FIRST_TOKEN_TIMEOUT_ENV = "PLAN_DOOR_FIRST_TOKEN_TIMEOUT_S"
+DEFAULT_FIRST_TOKEN_TIMEOUT_SECONDS = 5.0
+MIN_FIRST_TOKEN_TIMEOUT_SECONDS = 0.05
+MAX_FIRST_TOKEN_TIMEOUT_SECONDS = 60.0
+# Short in-memory cooldown for a seat that stalled before headers / first token (not a 1-hour rest).
+STALL_COOLDOWN_SECONDS = 30.0
+# Allowed incoming reasoning effort levels ordered lowest -> highest for model-safe clamping.
+REASONING_EFFORT_ORDER: tuple[str, ...] = (
+    "none",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max",
+)
+ALLOWED_REASONING_EFFORTS: frozenset[str] = frozenset(REASONING_EFFORT_ORDER)
+# GPT-6.x / Astra reasoning models (including gpt-6.2-astra and gpt-6.2-sol) accept low..max on Codex.
+GPT6_REASONING_EFFORTS: tuple[str, ...] = ("low", "medium", "high", "xhigh", "max")
+DEFAULT_REASONING_EFFORTS: tuple[str, ...] = ("minimal", "low", "medium", "high", "xhigh", "max")
 # A limit or an exhausted plan rests that account and the next one is asked.
 REST_STATUSES = frozenset({402, 429})
 # A sign-in whose access token runs out within this long is refreshed by the keeper (``keep_signed_in``).
 REFRESH_AHEAD_SECONDS = 3 * 24 * 60 * 60
+
+
+def resolve_concurrent_calls(env: Mapping[str, str] | None = None) -> int:
+    """Resolve max concurrent plan calls from ``PLAN_DOOR_CONCURRENT_CALLS`` (default 24, clamped 4..64)."""
+    raw = ((env if env is not None else os.environ).get(CONCURRENT_CALLS_ENV) or "").strip()
+    if not raw:
+        return DEFAULT_CONCURRENT_CALLS
+    try:
+        parsed = int(raw)
+    except ValueError:
+        logger.warning(
+            "plan door: ignoring invalid %s; using default %d",
+            CONCURRENT_CALLS_ENV,
+            DEFAULT_CONCURRENT_CALLS,
+        )
+        return DEFAULT_CONCURRENT_CALLS
+    return max(MIN_CONCURRENT_CALLS, min(MAX_CONCURRENT_CALLS, parsed))
+
+
+def resolve_first_token_timeout(env: Mapping[str, str] | None = None) -> float:
+    """Resolve first-token failover timeout from ``PLAN_DOOR_FIRST_TOKEN_TIMEOUT_S`` (default 5.0s)."""
+    raw = ((env if env is not None else os.environ).get(FIRST_TOKEN_TIMEOUT_ENV) or "").strip()
+    if not raw:
+        return DEFAULT_FIRST_TOKEN_TIMEOUT_SECONDS
+    try:
+        parsed = float(raw)
+    except ValueError:
+        logger.warning(
+            "plan door: ignoring invalid %s; using default %.1fs",
+            FIRST_TOKEN_TIMEOUT_ENV,
+            DEFAULT_FIRST_TOKEN_TIMEOUT_SECONDS,
+        )
+        return DEFAULT_FIRST_TOKEN_TIMEOUT_SECONDS
+    if not math.isfinite(parsed) or parsed <= 0:
+        logger.warning(
+            "plan door: ignoring non-positive %s; using default %.1fs",
+            FIRST_TOKEN_TIMEOUT_ENV,
+            DEFAULT_FIRST_TOKEN_TIMEOUT_SECONDS,
+        )
+        return DEFAULT_FIRST_TOKEN_TIMEOUT_SECONDS
+    return max(MIN_FIRST_TOKEN_TIMEOUT_SECONDS, min(MAX_FIRST_TOKEN_TIMEOUT_SECONDS, parsed))
+
+
+CONCURRENT_CALLS = resolve_concurrent_calls()
+FIRST_TOKEN_TIMEOUT_SECONDS = resolve_first_token_timeout()
 
 
 class PlanDoorError(Exception):
@@ -104,15 +175,113 @@ def _text_of(content: Any) -> str:
 
 def _effort(body: Mapping[str, Any]) -> str | None:
     raw = body.get("reasoning_effort")
-    reasoning = body.get("reasoning")
-    if raw is None and isinstance(reasoning, Mapping):
+    if isinstance(raw, str) and not raw.strip():
+        raw = None
+    if raw is None:
+        reasoning = body.get("reasoning")
+        if reasoning is None:
+            return None
+        if not isinstance(reasoning, Mapping):
+            raise PlanDoorError(400, "invalid_request", "reasoning must be an object")
         if reasoning.get("enabled") is False:
             return None
         raw = reasoning.get("effort")
+        if raw is None or (isinstance(raw, str) and not raw.strip()):
+            return None
     if not isinstance(raw, str):
-        return None
+        raise PlanDoorError(
+            400,
+            "invalid_request",
+            f"reasoning_effort must be one of: {', '.join(REASONING_EFFORT_ORDER)}",
+        )
     value = raw.strip().lower()
-    return value or None
+    if value not in ALLOWED_REASONING_EFFORTS:
+        raise PlanDoorError(
+            400,
+            "invalid_request",
+            f"unsupported reasoning_effort; expected one of: {', '.join(REASONING_EFFORT_ORDER)}",
+        )
+    return value
+
+
+def _is_gpt6_or_astra_slug(slug: str) -> bool:
+    bare = slug.strip().lower().rsplit("/", 1)[-1]
+    return bare.startswith("gpt-6") or "astra" in bare
+
+
+def _clamp_to_supported(effort: str, supported: tuple[str, ...]) -> str | None:
+    if not supported:
+        return None
+    if effort in supported:
+        return effort
+    if effort not in ALLOWED_REASONING_EFFORTS:
+        return None
+    rank = REASONING_EFFORT_ORDER.index(effort)
+    ordered = sorted(
+        (REASONING_EFFORT_ORDER.index(item), item)
+        for item in supported
+        if item in ALLOWED_REASONING_EFFORTS
+    )
+    if not ordered:
+        return None
+    if rank < ordered[0][0]:
+        return ordered[0][1]
+    if rank > ordered[-1][0]:
+        return ordered[-1][1]
+    lower = [item for idx, item in ordered if idx <= rank]
+    return lower[-1] if lower else ordered[0][1]
+
+
+def _hermes_clamp(effort: str, slug: str) -> str | None:
+    """Clamp a validated reasoning effort to what the Codex backend accepts for ``slug``.
+
+    GPT-6.x / Astra models (including ``gpt-6.2-astra`` and ``gpt-6.2-sol``) support
+    ``low``..``max`` on Codex (flooring ``none``/``minimal`` to ``low``); Hermes' pinned
+    ``codex_supported_efforts`` only lists ``gpt-6-astra``, so GPT-6/Astra slugs are
+    clamped here before delegating older model families to Hermes.
+    """
+    if _is_gpt6_or_astra_slug(slug):
+        return _clamp_to_supported(effort, GPT6_REASONING_EFFORTS)
+    try:
+        from agent.reasoning_effort import clamp_effort, codex_supported_efforts
+    except ImportError:
+        return _clamp_to_supported(effort, DEFAULT_REASONING_EFFORTS)
+    return clamp_effort(effort, codex_supported_efforts(slug))
+
+
+def _convert_tools(raw_tools: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw_tools, (list, tuple)):
+        return []
+    tools: list[dict[str, Any]] = []
+    for tool in raw_tools:
+        if not isinstance(tool, Mapping):
+            continue
+        function = tool.get("function") if isinstance(tool.get("function"), Mapping) else None
+        if function is not None:
+            name = function.get("name")
+            if not isinstance(name, str) or not name:
+                continue
+            converted: dict[str, Any] = {
+                "type": "function",
+                "name": name,
+                "description": function.get("description") or "",
+                "parameters": function.get("parameters") or {"type": "object", "properties": {}},
+            }
+            if isinstance(function.get("strict"), bool):
+                converted["strict"] = function["strict"]
+            tools.append(converted)
+            continue
+        if tool.get("type") == "function" and isinstance(tool.get("name"), str) and tool["name"]:
+            converted = {
+                "type": "function",
+                "name": tool["name"],
+                "description": tool.get("description") or "",
+                "parameters": tool.get("parameters") or {"type": "object", "properties": {}},
+            }
+            if isinstance(tool.get("strict"), bool):
+                converted["strict"] = tool["strict"]
+            tools.append(converted)
+    return tools
 
 
 def _tool_choice(choice: Any) -> Any:
@@ -153,7 +322,7 @@ def responses_request(
     body: Mapping[str, Any],
     *,
     to_input: Callable[[list[dict[str, Any]]], list[dict[str, Any]]],
-    clamp_effort: Callable[[str, str], str | None] = lambda effort, _slug: effort,
+    clamp_effort: Callable[[str, str], str | None] = _hermes_clamp,
 ) -> dict[str, Any]:
     """The Codex Responses request for one chat-completions body.
 
@@ -192,20 +361,7 @@ def responses_request(
         "store": False,
         "stream": True,
     }
-    tools = []
-    for tool in body.get("tools") or []:
-        function = tool.get("function") if isinstance(tool, Mapping) else None
-        if not isinstance(function, Mapping) or not function.get("name"):
-            continue
-        converted: dict[str, Any] = {
-            "type": "function",
-            "name": function["name"],
-            "description": function.get("description") or "",
-            "parameters": function.get("parameters") or {"type": "object", "properties": {}},
-        }
-        if isinstance(function.get("strict"), bool):
-            converted["strict"] = function["strict"]
-        tools.append(converted)
+    tools = _convert_tools(body.get("tools"))
     if tools:
         request["tools"] = tools
         choice = _tool_choice(body.get("tool_choice"))
@@ -223,9 +379,109 @@ def responses_request(
     return request
 
 
-def _sse_events(lines: Iterator[str]) -> Iterator[dict[str, Any]]:
+def responses_passthrough_request(
+    body: Mapping[str, Any],
+    *,
+    clamp_effort: Callable[[str, str], str | None] = _hermes_clamp,
+) -> dict[str, Any]:
+    """Normalize an incoming ``/plan/v1/responses`` body for the Codex Responses backend."""
+    slug = plan_slug(body.get("model"))
+    raw_input = body.get("input")
+    instructions: list[str] = []
+    raw_instructions = body.get("instructions")
+    if isinstance(raw_instructions, str) and raw_instructions.strip():
+        instructions.append(raw_instructions.strip())
+    input_items: list[dict[str, Any]] = []
+    if isinstance(raw_input, str):
+        if not raw_input:
+            raise PlanDoorError(400, "invalid_request", "input is required")
+        input_items.append({"role": "user", "content": raw_input})
+    elif isinstance(raw_input, list) and raw_input:
+        for item in raw_input:
+            if not isinstance(item, Mapping):
+                raise PlanDoorError(400, "invalid_request", "each input item must be an object")
+            if item.get("role") in {"system", "developer"} and item.get("type") in (None, "message"):
+                text = _text_of(item.get("content")).strip()
+                if text:
+                    instructions.append(text)
+            else:
+                input_items.append(dict(item))
+    else:
+        raise PlanDoorError(400, "invalid_request", "input is required")
+
+    text_block: dict[str, Any] | None = None
+    raw_text = body.get("text")
+    if raw_text is not None:
+        if not isinstance(raw_text, Mapping):
+            raise PlanDoorError(400, "invalid_request", "text must be an object")
+        text_block = dict(raw_text)
+    elif body.get("response_format") is not None:
+        text_format = _text_format(body.get("response_format"))
+        if text_format:
+            text_block = {"format": text_format}
+    if (
+        text_block
+        and isinstance(text_block.get("format"), Mapping)
+        and text_block["format"].get("type") == "json_object"
+    ):
+        said = " ".join(_text_of(m.get("content")) for m in input_items).lower()
+        if "json" not in said:
+            input_items.insert(0, {"role": "user", "content": JSON_MODE_INSTRUCTION})
+
+    request: dict[str, Any] = {
+        "model": slug,
+        "instructions": "\n\n".join(instructions) or DEFAULT_INSTRUCTIONS,
+        "input": input_items or [{"role": "user", "content": ""}],
+        "store": False,
+        "stream": True,
+    }
+    tools = _convert_tools(body.get("tools"))
+    if tools:
+        request["tools"] = tools
+        choice = _tool_choice(body.get("tool_choice"))
+        if choice is not None:
+            request["tool_choice"] = choice
+        if isinstance(body.get("parallel_tool_calls"), bool):
+            request["parallel_tool_calls"] = body["parallel_tool_calls"]
+    if text_block:
+        request["text"] = text_block
+    effort = _effort(body)
+    if effort:
+        clamped = clamp_effort(effort, slug)
+        if clamped:
+            request["reasoning"] = {"effort": clamped}
+    return request
+
+
+class _FirstTokenTimeout(Exception):
+    """Internal signal that a seat stalled before headers or its first SSE event."""
+
+
+def _sse_events(
+    lines: Iterator[str],
+    *,
+    first_event_deadline: float | None = None,
+    clock: Callable[[], float] = time.monotonic,
+    on_first_event: Callable[[], None] | None = None,
+) -> Iterator[dict[str, Any]]:
     data: list[str] = []
+    saw_first = False
+
+    def _check_deadline() -> None:
+        if not saw_first and first_event_deadline is not None and clock() >= first_event_deadline:
+            raise _FirstTokenTimeout()
+
+    def _emit(event: dict[str, Any]) -> dict[str, Any]:
+        nonlocal saw_first
+        if not saw_first:
+            _check_deadline()
+            saw_first = True
+            if on_first_event is not None:
+                on_first_event()
+        return event
+
     for line in lines:
+        _check_deadline()
         if line.startswith("data:"):
             data.append(line[5:].strip())
             continue
@@ -239,14 +495,14 @@ def _sse_events(lines: Iterator[str]) -> Iterator[dict[str, Any]]:
             except ValueError:
                 continue
             if isinstance(event, dict):
-                yield event
+                yield _emit(event)
     if data:
         try:
             event = json.loads("\n".join(data))
         except ValueError:
             return
         if isinstance(event, dict):
-            yield event
+            yield _emit(event)
 
 
 def collect_response(events: Iterator[dict[str, Any]]) -> dict[str, Any]:
@@ -342,6 +598,17 @@ def stream_chunks(completion: Mapping[str, Any]) -> Iterator[str]:
     yield "data: [DONE]\n\n"
 
 
+def responses_stream_chunks(response: Mapping[str, Any]) -> Iterator[str]:
+    """One finished Responses answer as SSE events, ending with ``response.completed`` and ``[DONE]``."""
+    for item in response.get("output") or []:
+        if isinstance(item, Mapping):
+            event = {"type": "response.output_item.done", "item": dict(item)}
+            yield f"event: response.output_item.done\ndata: {json.dumps(event)}\n\n"
+    terminal = "response.incomplete" if response.get("status") == "incomplete" else "response.completed"
+    yield f"event: {terminal}\ndata: {json.dumps({'type': terminal, 'response': dict(response)})}\n\n"
+    yield "data: [DONE]\n\n"
+
+
 def _codex_headers(token: str) -> dict[str, str]:
     from agent.codex_headers import codex_cloudflare_headers
 
@@ -359,16 +626,96 @@ def _hermes_input(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return _chat_messages_to_responses_input(messages, native_compaction_eligible=False)
 
 
-def _hermes_clamp(effort: str, slug: str) -> str | None:
-    from agent.reasoning_effort import clamp_effort, codex_supported_efforts
-
-    return clamp_effort(effort, codex_supported_efforts(slug))
-
-
 def _load_pool():
     from agent.credential_pool import load_pool
 
     return load_pool(PROVIDER)
+
+
+class _FirstTokenStream(httpcore.NetworkStream):
+    """Wraps a sync socket stream so reads/writes obey the calling thread's first-token deadline."""
+
+    def __init__(self, inner: httpcore.NetworkStream, backend: "_FirstTokenBackend"):
+        self._inner = inner
+        self._backend = backend
+
+    def read(self, max_bytes: int, timeout: float | None = None) -> bytes:
+        effective = self._backend._remaining(timeout)
+        if effective == 0.0:
+            raise httpcore.ReadTimeout("timed out waiting for first token")
+        return self._inner.read(max_bytes, timeout=effective)
+
+    def write(self, buffer: bytes, timeout: float | None = None) -> None:
+        effective = self._backend._remaining(timeout)
+        if effective == 0.0:
+            raise httpcore.WriteTimeout("timed out waiting for first token")
+        return self._inner.write(buffer, timeout=effective)
+
+    def close(self) -> None:
+        return self._inner.close()
+
+    def start_tls(
+        self,
+        ssl_context: Any,
+        server_hostname: str | None = None,
+        timeout: float | None = None,
+    ) -> httpcore.NetworkStream:
+        effective = self._backend._remaining(timeout)
+        if effective == 0.0:
+            raise httpcore.ConnectTimeout("timed out waiting for first token")
+        tls_stream = self._inner.start_tls(
+            ssl_context, server_hostname=server_hostname, timeout=effective
+        )
+        return _FirstTokenStream(tls_stream, self._backend)
+
+    def get_extra_info(self, info: str) -> Any:
+        return self._inner.get_extra_info(info)
+
+
+class _FirstTokenBackend(httpcore.SyncBackend):
+    """Thread-local deadline wrapper for ``httpcore.SyncBackend``.
+
+    While armed, bounds connect/TLS/header/first-event socket I/O to ``deadline`` so a stalled
+    seat aborts promptly (~5s) and fails over instead of hanging for 60s+. Disarmed as soon as
+    the first SSE event arrives so long-thinking models keep the full ``CALL_TIMEOUT_SECONDS``.
+    """
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic):
+        super().__init__()
+        self._clock = clock
+        self._local = threading.local()
+
+    def arm(self, deadline: float | None) -> None:
+        self._local.deadline = deadline
+
+    def _remaining(self, timeout: float | None) -> float | None:
+        deadline = getattr(self._local, "deadline", None)
+        if deadline is None:
+            return timeout
+        remaining = deadline - self._clock()
+        if remaining <= 0:
+            return 0.0
+        return remaining if timeout is None else min(timeout, remaining)
+
+    def connect_tcp(
+        self,
+        host: str,
+        port: int,
+        timeout: float | None = None,
+        local_address: str | None = None,
+        socket_options: Any = None,
+    ) -> httpcore.NetworkStream:
+        effective = self._remaining(timeout)
+        if effective == 0.0:
+            raise httpcore.ConnectTimeout("timed out waiting for first token")
+        stream = super().connect_tcp(
+            host,
+            port,
+            timeout=effective,
+            local_address=local_address,
+            socket_options=socket_options,
+        )
+        return _FirstTokenStream(stream, self)
 
 
 class PlanDoor:
@@ -383,19 +730,92 @@ class PlanDoor:
         to_input: Callable[[list[dict[str, Any]]], list[dict[str, Any]]] = _hermes_input,
         clamp_effort: Callable[[str, str], str | None] = _hermes_clamp,
         clock: Callable[[], float] = time.monotonic,
+        base_url: str = CODEX_BASE_URL,
+        max_concurrent_calls: int | None = None,
+        first_token_timeout_seconds: float | None = None,
+        stall_cooldown_seconds: float = STALL_COOLDOWN_SECONDS,
     ):
         self._pool_loader = pool_loader
-        self._client_factory = client_factory or (lambda: httpx.Client(timeout=httpx.Timeout(CALL_TIMEOUT_SECONDS, connect=10.0)))
+        self._clock = clock
+        self._base_url = base_url.rstrip("/")
+        self._first_token_backend = _FirstTokenBackend(clock=clock)
+        self._client_factory = client_factory or self._make_default_client
         self._headers_for = headers_for
         self._to_input = to_input
         self._clamp_effort = clamp_effort
-        self._clock = clock
+        self._max_concurrent_calls = (
+            max(MIN_CONCURRENT_CALLS, min(MAX_CONCURRENT_CALLS, int(max_concurrent_calls)))
+            if max_concurrent_calls is not None
+            else None
+        )
+        if first_token_timeout_seconds is not None:
+            parsed_ft = float(first_token_timeout_seconds)
+            if not math.isfinite(parsed_ft) or parsed_ft <= 0:
+                raise ValueError("first_token_timeout_seconds must be a positive finite number")
+            self._first_token_timeout_seconds: float | None = max(
+                MIN_FIRST_TOKEN_TIMEOUT_SECONDS,
+                min(MAX_FIRST_TOKEN_TIMEOUT_SECONDS, parsed_ft),
+            )
+        else:
+            self._first_token_timeout_seconds = None
+        self._stall_cooldown_seconds = max(0.0, float(stall_cooldown_seconds))
         self._cache_lock = threading.Lock()
         self._models_refresh_lock = threading.Lock()
+        self._degraded_lock = threading.Lock()
+        # In-memory short cooldown per stalled seat id -> monotonic expiry timestamp.
+        self._degraded_until: dict[str, float] = {}
         # Bundled (fetched_at, union_slugs, per_account_slugs) so per-account capability expires with the union.
         self._models_cache: tuple[float, list[str], dict[str, frozenset[str]]] | None = None
         # The last call the door refused or could not serve: its kind, status and when. Never a message body.
         self.last_failure: dict[str, Any] | None = None
+
+    def _make_default_client(self) -> httpx.Client:
+        client = httpx.Client(
+            timeout=httpx.Timeout(CALL_TIMEOUT_SECONDS, connect=10.0),
+            follow_redirects=False,
+        )
+        transports = [getattr(client, "_transport", None), *getattr(client, "_mounts", {}).values()]
+        for transport in transports:
+            pool = getattr(transport, "_pool", None)
+            if pool is not None and hasattr(pool, "_network_backend"):
+                pool._network_backend = self._first_token_backend
+        return client
+
+    def call_capacity(self) -> int:
+        if self._max_concurrent_calls is not None:
+            return self._max_concurrent_calls
+        return resolve_concurrent_calls()
+
+    def first_token_timeout_seconds(self) -> float:
+        if self._first_token_timeout_seconds is not None:
+            return self._first_token_timeout_seconds
+        return resolve_first_token_timeout()
+
+    def clear_degraded_seats(self) -> None:
+        """Clear transient first-token stall cooldowns (e.g. after a seat is added or re-authed)."""
+        with self._degraded_lock:
+            self._degraded_until.clear()
+
+    def _is_seat_degraded(self, entry_id: str) -> bool:
+        now = self._clock()
+        with self._degraded_lock:
+            until = self._degraded_until.get(entry_id)
+            if until is None:
+                return False
+            if now >= until:
+                self._degraded_until.pop(entry_id, None)
+                return False
+            return True
+
+    def _mark_seat_degraded(self, entry_id: str) -> None:
+        if self._stall_cooldown_seconds <= 0:
+            return
+        now = self._clock()
+        with self._degraded_lock:
+            expired = [key for key, until in self._degraded_until.items() if now >= until]
+            for key in expired:
+                self._degraded_until.pop(key, None)
+            self._degraded_until[entry_id] = now + self._stall_cooldown_seconds
 
     def note_failure(self, kind: str, status: int | None) -> None:
         """Remember the last refused or failed call, so Katailyst's Health line can say when the plans last missed."""
@@ -454,16 +874,17 @@ class PlanDoor:
         current = next((item for item in pool.entries() if item.id == entry_id), None)
         return current is not None and getattr(current, "last_status", None) != "dead"
 
-    def complete(self, body: Mapping[str, Any]) -> dict[str, Any]:
-        request = responses_request(body, to_input=self._to_input, clamp_effort=self._clamp_effort)
-        requested = str(body.get("model"))
+    def _execute_responses(self, request: Mapping[str, Any]) -> dict[str, Any]:
         model_slug = str(request["model"])
         pool = self._pool_loader()
+        ft_timeout = self.first_token_timeout_seconds()
         tried: set[str] = set()
         refreshed: set[str] = set()
         retry_entry: Any = None
         model_refused = False
         skipped_for_model = False
+        stalled = False
+        skipped_degraded = False
         with self._client_factory() as client:
             while True:
                 entry = None
@@ -478,53 +899,147 @@ class PlanDoor:
                         if known is not None and model_slug not in known:
                             skipped_for_model = True
                             continue
+                        if self._is_seat_degraded(candidate.id):
+                            skipped_degraded = True
+                            continue
                         entry = candidate
                         break
                 if entry is None:
                     break
                 tried.add(entry.id)
-                with client.stream("POST", f"{CODEX_BASE_URL}/responses", headers=self._headers_for(entry.runtime_api_key), json=request) as answer:
-                    if answer.status_code == 401:
-                        answer.read()
-                        # A stale access token: refresh it once and ask the same account again.
-                        if entry.id not in refreshed:
-                            fresh = pool.try_refresh_matching(credential_id=entry.id)
-                            if fresh is not None:
-                                logger.info("plan door: account %s's sign-in was refreshed", len(tried))
-                                refreshed.add(entry.id)
-                                retry_entry = fresh
+                deadline = self._clock() + ft_timeout
+                saw_first_event = False
+                self._first_token_backend.arm(deadline)
+                try:
+                    with client.stream(
+                        "POST",
+                        f"{self._base_url}/responses",
+                        headers=self._headers_for(entry.runtime_api_key),
+                        json=request,
+                    ) as answer:
+                        if answer.status_code != 200:
+                            self._first_token_backend.arm(self._clock() + max(ft_timeout, 2.0))
+                            if answer.status_code == 401:
+                                answer.read()
+                                self._first_token_backend.arm(None)
+                                # A stale access token: refresh it once and ask the same account again.
+                                if entry.id not in refreshed:
+                                    fresh = pool.try_refresh_matching(credential_id=entry.id)
+                                    if fresh is not None:
+                                        logger.info("plan door: account %s's sign-in was refreshed", len(tried))
+                                        refreshed.add(entry.id)
+                                        retry_entry = fresh
+                                        continue
+                                # Preserve terminal STATUS_DEAD if refresh already revoked the entry.
+                                if self._entry_still_alive(pool, entry.id):
+                                    pool.mark_exhausted_and_rotate(
+                                        status_code=401,
+                                        credential_id=entry.id,
+                                        error_context=_error_context(answer),
+                                    )
                                 continue
-                        # Preserve terminal STATUS_DEAD if refresh already revoked the entry.
-                        if self._entry_still_alive(pool, entry.id):
-                            pool.mark_exhausted_and_rotate(status_code=401, credential_id=entry.id, error_context=_error_context(answer))
-                        continue
-                    if answer.status_code in REST_STATUSES or (answer.status_code == 403 and _account_refusal(answer)):
-                        logger.info("plan door: account %s answered %s, trying the next one", len(tried), answer.status_code)
-                        pool.mark_exhausted_and_rotate(status_code=answer.status_code, credential_id=entry.id, error_context=_error_context(answer))
-                        continue
-                    if answer.status_code == 404 or (answer.status_code == 400 and self._model_refused(answer)):
-                        # Mixed-tier pool: this account lacks the model (do not rest it; it can still serve
-                        # models on its own tier), so try the next ready account in the pool.
-                        model_refused = True
-                        self._forget_account_model(entry.id, model_slug)
-                        logger.info("plan door: account %s does not offer %s, trying the next one", len(tried), model_slug)
-                        continue
-                    if answer.status_code != 200:
-                        # A refusal not about one account (an edge challenge, a server fault) rests nobody.
-                        answer.read()
-                        raise PlanDoorError(502, "plan_error", f"the plan answered {answer.status_code}")
-                    try:
-                        finished = collect_response(_sse_events(answer.iter_lines()))
-                    except PlanDoorError as error:
-                        if error.status != 429:
-                            raise
-                        logger.info("plan door: account %s ran out mid-call, trying the next one", len(tried))
-                        pool.mark_exhausted_and_rotate(status_code=429, credential_id=entry.id, error_context={"reason": error.kind, "message": error.message})
-                        continue
-                return chat_completion(finished, requested)
+                            if answer.status_code in REST_STATUSES or (
+                                answer.status_code == 403 and _account_refusal(answer)
+                            ):
+                                logger.info(
+                                    "plan door: account %s answered %s, trying the next one",
+                                    len(tried),
+                                    answer.status_code,
+                                )
+                                pool.mark_exhausted_and_rotate(
+                                    status_code=answer.status_code,
+                                    credential_id=entry.id,
+                                    error_context=_error_context(answer),
+                                )
+                                continue
+                            if answer.status_code == 404 or (
+                                answer.status_code == 400 and self._model_refused(answer)
+                            ):
+                                # Mixed-tier pool: this account lacks the model (do not rest it; it can still serve
+                                # models on its own tier), so try the next ready account in the pool.
+                                model_refused = True
+                                self._forget_account_model(entry.id, model_slug)
+                                logger.info(
+                                    "plan door: account %s does not offer %s, trying the next one",
+                                    len(tried),
+                                    model_slug,
+                                )
+                                continue
+                            # A refusal not about one account (an edge challenge, a server fault) rests nobody.
+                            answer.read()
+                            raise PlanDoorError(502, "plan_error", f"the plan answered {answer.status_code}")
+
+                        if self._clock() >= deadline:
+                            raise _FirstTokenTimeout()
+
+                        def _on_first_event() -> None:
+                            nonlocal saw_first_event
+                            saw_first_event = True
+                            self._first_token_backend.arm(None)
+
+                        try:
+                            finished = collect_response(
+                                _sse_events(
+                                    answer.iter_lines(),
+                                    first_event_deadline=deadline,
+                                    clock=self._clock,
+                                    on_first_event=_on_first_event,
+                                )
+                            )
+                        except PlanDoorError as error:
+                            if error.status != 429:
+                                raise
+                            logger.info("plan door: account %s ran out mid-call, trying the next one", len(tried))
+                            pool.mark_exhausted_and_rotate(
+                                status_code=429,
+                                credential_id=entry.id,
+                                error_context={"reason": error.kind, "message": error.message},
+                            )
+                            continue
+                except (httpx.TimeoutException, _FirstTokenTimeout):
+                    if saw_first_event:
+                        raise PlanDoorError(
+                            504,
+                            "plan_timeout",
+                            "the plan timed out before finishing this call",
+                        )
+                    stalled = True
+                    self._mark_seat_degraded(entry.id)
+                    logger.warning(
+                        "plan door: account %s stalled before first token (%.1fs), trying the next one",
+                        len(tried),
+                        ft_timeout,
+                    )
+                    continue
+                finally:
+                    self._first_token_backend.arm(None)
+                return finished
+        if stalled or skipped_degraded:
+            raise PlanDoorError(
+                504,
+                "plan_timeout",
+                "signed-in plans timed out before first token; use the Gateway",
+            )
         if model_refused or skipped_for_model:
             raise PlanDoorError(404, "model_not_on_plan", f"{model_slug} is not on the plan")
         raise PlanDoorError(429, "plans_busy", "every signed-in plan is resting; use the Gateway")
+
+    def complete(self, body: Mapping[str, Any]) -> dict[str, Any]:
+        request = responses_request(body, to_input=self._to_input, clamp_effort=self._clamp_effort)
+        requested = str(body.get("model"))
+        finished = self._execute_responses(request)
+        return chat_completion(finished, requested)
+
+    def complete_responses(self, body: Mapping[str, Any]) -> dict[str, Any]:
+        request = responses_passthrough_request(body, clamp_effort=self._clamp_effort)
+        requested = str(body.get("model"))
+        finished = self._execute_responses(request)
+        return {
+            **finished,
+            "object": str(finished.get("object") or "response"),
+            "model": requested,
+            "plan": {"served": True, "model": requested},
+        }
 
     @staticmethod
     def _model_refused(answer: httpx.Response) -> bool:
@@ -535,7 +1050,7 @@ class PlanDoor:
         """Fetch one ready account's Codex model slugs; never raises on per-account network/JSON errors."""
         try:
             answer = client.get(
-                f"{CODEX_BASE_URL}/models",
+                f"{self._base_url}/models",
                 params={"client_version": "1.0.0"},
                 headers=self._headers_for(entry.runtime_api_key),
                 timeout=MODELS_ACCOUNT_TIMEOUT,
@@ -547,7 +1062,7 @@ class PlanDoor:
                     fresh = None
                 if fresh is not None:
                     answer = client.get(
-                        f"{CODEX_BASE_URL}/models",
+                        f"{self._base_url}/models",
                         params={"client_version": "1.0.0"},
                         headers=self._headers_for(fresh.runtime_api_key),
                         timeout=MODELS_ACCOUNT_TIMEOUT,
@@ -592,7 +1107,7 @@ class PlanDoor:
                 if len(candidates) == 1:
                     results = [self._fetch_entry_models(client, pool, candidates[0])]
                 else:
-                    with ThreadPoolExecutor(max_workers=min(len(candidates), CONCURRENT_CALLS)) as executor:
+                    with ThreadPoolExecutor(max_workers=min(len(candidates), self.call_capacity())) as executor:
                         results = list(executor.map(lambda item: self._fetch_entry_models(client, pool, item), candidates))
             for entry_id, slugs, status in results:
                 if slugs is None:
@@ -622,9 +1137,12 @@ class PlanDoor:
         listed = []
         for index, entry in enumerate(entries, start=1):
             expires = _token_expiry(entry.access_token)
+            state = _state(entry, now)
+            if state == "ready" and self._is_seat_degraded(entry.id):
+                state = "degraded"
             listed.append({
                 "account": index,
-                "state": _state(entry, now),
+                "state": state,
                 "signInExpiresInHours": None if expires is None else round((expires - now) / 3600, 1),
             })
         return {
@@ -734,7 +1252,6 @@ KEEPER_INTERVAL_SECONDS = 6 * 60 * 60
 
 def _start_keeper(door: PlanDoor) -> None:
     """Every six hours, refresh the sign-ins that run out soon (``PlanDoor.keep_signed_in``)."""
-    import threading
 
     def run() -> None:
         while True:
@@ -798,7 +1315,9 @@ def install(
     door = door or PlanDoor()
     oauth_mod = _load_oauth_module()
     oauth = oauth_manager or oauth_mod.PlanDoorOAuthManager()
-    lane = anyio.CapacityLimiter(CONCURRENT_CALLS)
+    capacity = door.call_capacity()
+    lane = anyio.CapacityLimiter(capacity)
+    worker_lane = anyio.CapacityLimiter(capacity)
     no_store_headers = {"Cache-Control": "no-store"}
     if keeper:
         _start_keeper(door)
@@ -829,12 +1348,17 @@ def install(
         return {
             **summary,
             "callsRunning": int(lane.borrowed_tokens),
-            "callCapacity": CONCURRENT_CALLS,
+            "callCapacity": int(lane.total_tokens),
             "lastFailure": door.last_failure,
         }
 
-    @app.post("/plan/v1/chat/completions")
-    async def plan_chat_completions(request: Request, authorization: str | None = Header(default=None)):
+    async def _handle_model_call(
+        request: Request,
+        authorization: str | None,
+        *,
+        runner: Callable[[Mapping[str, Any]], dict[str, Any]],
+        streamer: Callable[[Mapping[str, Any]], Iterator[str]],
+    ):
         if (shut := closed(authorization)) is not None:
             return shut
         try:
@@ -843,13 +1367,16 @@ def install(
             return refusal(PlanDoorError(400, "invalid_request", "the body is not JSON"))
         if not isinstance(body, dict):
             return refusal(PlanDoorError(400, "invalid_request", "the body must be an object"))
-        if lane.available_tokens < 1:
+        borrower = object()
+        try:
+            lane.acquire_on_behalf_of_nowait(borrower)
+        except anyio.WouldBlock:
             # 503, not 429: the plans are not resting, the door is full, so Katailyst keeps asking it.
             door.note_failure("door_full", 503)
             return refusal(PlanDoorError(503, "door_full", "the door is answering as many calls as it takes at once"))
         started = time.monotonic()
         try:
-            completion = await anyio.to_thread.run_sync(door.complete, body, limiter=lane)
+            result = await anyio.to_thread.run_sync(runner, body, limiter=worker_lane)
         except PlanDoorError as error:
             logger.info("plan door: %s (%s) after %.1fs: %s", error.kind, error.status, time.monotonic() - started, error.message)
             door.note_failure(error.kind, error.status)
@@ -858,10 +1385,30 @@ def install(
             logger.warning("plan door: the plan could not be reached (%s)", type(error).__name__)
             door.note_failure("plan_unreachable", 502)
             return refusal(PlanDoorError(502, "plan_unreachable", "the plan could not be reached"))
-        logger.info("plan door: %s answered in %.1fs", completion["model"], time.monotonic() - started)
+        finally:
+            lane.release_on_behalf_of(borrower)
+        logger.info("plan door: %s answered in %.1fs", result["model"], time.monotonic() - started)
         if body.get("stream") is True:
-            return StreamingResponse(stream_chunks(completion), media_type="text/event-stream")
-        return JSONResponse(completion)
+            return StreamingResponse(streamer(result), media_type="text/event-stream")
+        return JSONResponse(result)
+
+    @app.post("/plan/v1/chat/completions")
+    async def plan_chat_completions(request: Request, authorization: str | None = Header(default=None)):
+        return await _handle_model_call(
+            request,
+            authorization,
+            runner=door.complete,
+            streamer=stream_chunks,
+        )
+
+    @app.post("/plan/v1/responses")
+    async def plan_responses(request: Request, authorization: str | None = Header(default=None)):
+        return await _handle_model_call(
+            request,
+            authorization,
+            runner=door.complete_responses,
+            streamer=responses_stream_chunks,
+        )
 
     @app.get("/plan/v1/models")
     async def plan_models(authorization: str | None = Header(default=None)):
@@ -883,6 +1430,7 @@ def install(
 
     def _on_seat_saved() -> None:
         door.invalidate_models_cache()
+        door.clear_degraded_seats()
         if on_accounts_changed is not None:
             try:
                 on_accounts_changed()

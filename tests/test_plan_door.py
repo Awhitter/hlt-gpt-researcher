@@ -588,3 +588,623 @@ def test_a_busy_plan_is_a_429_the_caller_can_fall_back_on(monkeypatch):
     answer = _app(door, monkeypatch).post("/plan/v1/chat/completions", json=BODY, headers={"Authorization": "Bearer door-secret"})
     assert answer.status_code == 429
     assert answer.json()["error"]["type"] == "plans_busy"
+
+
+def test_concurrent_calls_defaults_to_24_and_clamps_env_override():
+    assert door_module.DEFAULT_CONCURRENT_CALLS == 24
+    assert door_module.CONCURRENT_CALLS == 24
+    assert door_module.resolve_concurrent_calls({}) == 24
+    assert door_module.resolve_concurrent_calls({"PLAN_DOOR_CONCURRENT_CALLS": "32"}) == 32
+    assert door_module.resolve_concurrent_calls({"PLAN_DOOR_CONCURRENT_CALLS": "1"}) == 4
+    assert door_module.resolve_concurrent_calls({"PLAN_DOOR_CONCURRENT_CALLS": "-5"}) == 4
+    assert door_module.resolve_concurrent_calls({"PLAN_DOOR_CONCURRENT_CALLS": "999"}) == 64
+    assert door_module.resolve_concurrent_calls({"PLAN_DOOR_CONCURRENT_CALLS": "invalid"}) == 24
+
+
+def test_install_concurrency_limiter_telemetry_and_models_pool_stay_consistent(monkeypatch):
+    import threading
+
+    import anyio
+
+    monkeypatch.setenv("PLAN_DOOR_CONCURRENT_CALLS", "4")
+    monkeypatch.setenv(door_module.TOKEN_ENV, "door-secret")
+    entered = threading.Barrier(4, timeout=5.0)
+    all_inside = threading.Event()
+    release = threading.Event()
+    pool = FakePool(["s1", "s2", "s3", "s4", "s5", "s6"])
+
+    def answer(request: httpx.Request):
+        if request.method == "GET":
+            return httpx.Response(200, json={"models": [{"slug": "gpt-6.2-astra"}]})
+        if entered.wait() == 0:
+            all_inside.set()
+        release.wait(timeout=5.0)
+        return httpx.Response(200, text=finished("ok"))
+
+    door = make_door(pool, answer)
+    assert door.call_capacity() == 4
+
+    # Verify models() ThreadPoolExecutor respects the same configured concurrency cap.
+    seen_max_workers: list[int] = []
+    real_executor = door_module.ThreadPoolExecutor
+
+    def spy_executor(*args, **kwargs):
+        seen_max_workers.append(kwargs.get("max_workers", args[0] if args else None))
+        return real_executor(*args, **kwargs)
+
+    monkeypatch.setattr(door_module, "ThreadPoolExecutor", spy_executor)
+    assert door.models() == ["gpt-6.2-astra"]
+    assert seen_max_workers == [4]
+
+    app = fastapi.FastAPI()
+    door_module.install(app, door, keeper=False)
+    auth = {"Authorization": "Bearer door-secret"}
+    astra_body = {**BODY, "model": "openai/gpt-6.2-astra"}
+
+    async def exercise():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://plan.test") as client:
+            initial = (await client.get("/plan/v1/accounts", headers=auth)).json()
+            assert (initial["callsRunning"], initial["callCapacity"]) == (0, 4)
+
+            statuses: list[int] = []
+
+            async def worker():
+                res = await client.post("/plan/v1/chat/completions", json=astra_body, headers=auth)
+                statuses.append(res.status_code)
+
+            async with anyio.create_task_group() as tg:
+                for _ in range(4):
+                    tg.start_soon(worker)
+                # Wait until all 4 worker threads are parked inside the CapacityLimiter(4).
+                deadline = time.monotonic() + 5.0
+                while not all_inside.is_set() and time.monotonic() < deadline:
+                    await anyio.sleep(0.01)
+                assert all_inside.is_set()
+
+                busy = (await client.get("/plan/v1/accounts", headers=auth)).json()
+                assert (busy["callsRunning"], busy["callCapacity"]) == (4, 4)
+
+                # 5th concurrent request hits 503 door_full immediately (both chat and responses share the lane).
+                overflow_chat = await client.post("/plan/v1/chat/completions", json=astra_body, headers=auth)
+                assert overflow_chat.status_code == 503
+                assert overflow_chat.json()["error"]["type"] == "door_full"
+
+                overflow_resp = await client.post(
+                    "/plan/v1/responses",
+                    json={"model": "openai/gpt-6.2-astra", "input": "hi"},
+                    headers=auth,
+                )
+                assert overflow_resp.status_code == 503
+                assert overflow_resp.json()["error"]["type"] == "door_full"
+
+                release.set()
+
+            assert statuses == [200, 200, 200, 200]
+            final = (await client.get("/plan/v1/accounts", headers=auth)).json()
+            assert (final["callsRunning"], final["callCapacity"]) == (0, 4)
+            assert final["lastFailure"]["kind"] == "door_full"
+
+    anyio.run(exercise)
+
+
+def test_default_capacity_handles_burst_above_legacy_limit_of_8(monkeypatch):
+    import threading
+
+    import anyio
+
+    monkeypatch.delenv("PLAN_DOOR_CONCURRENT_CALLS", raising=False)
+    monkeypatch.setenv(door_module.TOKEN_ENV, "door-secret")
+    barrier = threading.Barrier(12, timeout=5.0)
+
+    def answer(_request: httpx.Request):
+        barrier.wait()
+        return httpx.Response(200, text=finished("burst-ok"))
+
+    door = make_door(FakePool(["a", "b", "c", "d", "e", "f"]), answer)
+    app = fastapi.FastAPI()
+    door_module.install(app, door, keeper=False)
+    auth = {"Authorization": "Bearer door-secret"}
+
+    async def exercise():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://plan.test") as client:
+            assert (await client.get("/plan/v1/accounts", headers=auth)).json()["callCapacity"] == 24
+            statuses: list[int] = []
+
+            async def worker():
+                res = await client.post("/plan/v1/chat/completions", json=BODY, headers=auth)
+                statuses.append(res.status_code)
+
+            async with anyio.create_task_group() as tg:
+                for _ in range(12):
+                    tg.start_soon(worker)
+            assert statuses == [200] * 12
+
+    anyio.run(exercise)
+
+
+def test_reasoning_effort_passthrough_and_clamping_for_gpt_6_2_astra(monkeypatch):
+    import sys
+    from types import ModuleType
+
+    # Simulate Hermes' pinned agent.reasoning_effort only knowing legacy efforts for unknown models:
+    # Plan Door must still preserve gpt-6.2-astra's low..max vocabulary instead of downgrading xhigh.
+    fake_agent_pkg = ModuleType("agent")
+    fake_reasoning = ModuleType("agent.reasoning_effort")
+    fake_reasoning.codex_supported_efforts = lambda _slug: ("low", "medium", "high")
+    fake_reasoning.clamp_effort = lambda effort, supported: effort if effort in supported else supported[-1]
+    monkeypatch.setitem(sys.modules, "agent", fake_agent_pkg)
+    monkeypatch.setitem(sys.modules, "agent.reasoning_effort", fake_reasoning)
+
+    seen_bodies: list[dict] = []
+
+    def answer(request: httpx.Request):
+        seen_bodies.append(json.loads(request.content))
+        return httpx.Response(200, text=finished("astra-ready"))
+
+    door = PlanDoor(
+        pool_loader=lambda: FakePool(["a"]),
+        client_factory=lambda: httpx.Client(transport=httpx.MockTransport(answer)),
+        headers_for=lambda token: {"Authorization": f"Bearer {token}"},
+        to_input=plain_input,
+        clock=lambda: 0.0,
+    )
+    client = _app(door, monkeypatch)
+    auth = {"Authorization": "Bearer door-secret"}
+
+    # 1) /plan/v1/chat/completions: top-level reasoning_effort for gpt-6.2-astra (low..max)
+    for effort in ("low", "medium", "high", "xhigh", "max"):
+        res = client.post(
+            "/plan/v1/chat/completions",
+            json={**BODY, "model": "openai/gpt-6.2-astra", "reasoning_effort": effort},
+            headers=auth,
+        )
+        assert res.status_code == 200
+        assert seen_bodies[-1]["model"] == "gpt-6.2-astra"
+        assert seen_bodies[-1]["reasoning"] == {"effort": effort}
+
+    # 2) /plan/v1/chat/completions: minimal/none clamp safely to Astra floor ("low"); nested reasoning.effort works
+    for low_effort in ("none", "minimal"):
+        res = client.post(
+            "/plan/v1/chat/completions",
+            json={**BODY, "model": "openai/gpt-6.2-astra", "reasoning_effort": low_effort},
+            headers=auth,
+        )
+        assert res.status_code == 200
+        assert seen_bodies[-1]["reasoning"] == {"effort": "low"}
+
+    res = client.post(
+        "/plan/v1/chat/completions",
+        json={**BODY, "model": "openai/gpt-6.2-astra", "reasoning_effort": "  ", "reasoning": {"effort": "XHIGH"}},
+        headers=auth,
+    )
+    assert res.status_code == 200
+    assert seen_bodies[-1]["reasoning"] == {"effort": "xhigh"}
+
+    # 3) Omitting reasoning_effort / reasoning or disabling leaves reasoning absent
+    res = client.post(
+        "/plan/v1/chat/completions",
+        json={**BODY, "model": "openai/gpt-6.2-astra"},
+        headers=auth,
+    )
+    assert res.status_code == 200
+    assert "reasoning" not in seen_bodies[-1]
+
+    res = client.post(
+        "/plan/v1/chat/completions",
+        json={**BODY, "model": "openai/gpt-6.2-astra", "reasoning": {"enabled": False, "effort": "high"}},
+        headers=auth,
+    )
+    assert res.status_code == 200
+    assert "reasoning" not in seen_bodies[-1]
+
+    # 4) /plan/v1/responses: top-level reasoning_effort and nested reasoning.effort + omitted
+    res = client.post(
+        "/plan/v1/responses",
+        json={"model": "openai/gpt-6.2-astra", "input": "Say ready.", "reasoning_effort": "xhigh"},
+        headers=auth,
+    )
+    assert res.status_code == 200
+    assert seen_bodies[-1]["model"] == "gpt-6.2-astra"
+    assert seen_bodies[-1]["reasoning"] == {"effort": "xhigh"}
+    assert res.json()["plan"] == {"served": True, "model": "openai/gpt-6.2-astra"}
+
+    res = client.post(
+        "/plan/v1/responses",
+        json={"model": "openai/gpt-6.2-astra", "input": [{"role": "user", "content": "Hi"}], "reasoning": {"effort": "medium"}},
+        headers=auth,
+    )
+    assert res.status_code == 200
+    assert seen_bodies[-1]["reasoning"] == {"effort": "medium"}
+
+    res = client.post(
+        "/plan/v1/responses",
+        json={"model": "openai/gpt-6.2-astra", "input": "No effort"},
+        headers=auth,
+    )
+    assert res.status_code == 200
+    assert "reasoning" not in seen_bodies[-1]
+
+    # 5) Non-GPT-6 OpenAI reasoning model without Hermes falls back to DEFAULT_REASONING_EFFORTS (allows minimal)
+    monkeypatch.delitem(sys.modules, "agent.reasoning_effort", raising=False)
+    monkeypatch.delitem(sys.modules, "agent", raising=False)
+    res = client.post(
+        "/plan/v1/responses",
+        json={"model": "openai/o3", "input": "Quick check", "reasoning_effort": "minimal"},
+        headers=auth,
+    )
+    assert res.status_code == 200
+    assert seen_bodies[-1]["model"] == "o3"
+    assert seen_bodies[-1]["reasoning"] == {"effort": "minimal"}
+
+    # 6) Invalid reasoning_effort / reasoning returns 400 without touching upstream
+    before = len(seen_bodies)
+    for endpoint, base_payload in (
+        ("/plan/v1/chat/completions", {**BODY, "model": "openai/gpt-6.2-astra"}),
+        ("/plan/v1/responses", {"model": "openai/gpt-6.2-astra", "input": "Hi"}),
+    ):
+        for bad in (
+            {"reasoning_effort": "turbo"},
+            {"reasoning_effort": 123},
+            {"reasoning": {"effort": "bogus"}},
+            {"reasoning": "not-an-object"},
+        ):
+            r = client.post(endpoint, json={**base_payload, **bad}, headers=auth)
+            assert r.status_code == 400
+            assert r.json()["error"]["type"] == "invalid_request"
+    assert len(seen_bodies) == before
+
+
+def test_responses_endpoint_handles_auth_streaming_instructions_and_refused_params(monkeypatch):
+    seen_bodies: list[dict] = []
+
+    def answer(request: httpx.Request):
+        seen_bodies.append(json.loads(request.content))
+        return httpx.Response(200, text=finished("resp-ready"))
+
+    door = make_door(FakePool(["a"]), answer)
+    assert _app(door, monkeypatch, token=None).post("/plan/v1/responses", json={"model": "openai/gpt-6.2-astra", "input": "hi"}).status_code == 503
+    client = _app(door, monkeypatch)
+    assert client.post("/plan/v1/responses", json={"model": "openai/gpt-6.2-astra", "input": "hi"}).status_code == 401
+
+    auth = {"Authorization": "Bearer door-secret"}
+    res = client.post(
+        "/plan/v1/responses",
+        json={
+            "model": "openai/gpt-6.2-astra",
+            "instructions": "Be brief.",
+            "input": [
+                {"role": "system", "content": "Extra rule."},
+                {"role": "user", "content": "Ping"},
+            ],
+            "temperature": 0.4,
+            "top_p": 0.9,
+            "max_output_tokens": 500,
+            "reasoning": {"effort": "high"},
+        },
+        headers=auth,
+    )
+    assert res.status_code == 200
+    sent = seen_bodies[-1]
+    assert sent["instructions"] == "Be brief.\n\nExtra rule."
+    assert sent["input"] == [{"role": "user", "content": "Ping"}]
+    assert sent["store"] is False and sent["stream"] is True
+    assert sent["reasoning"] == {"effort": "high"}
+    for refused in ("temperature", "top_p", "max_tokens", "max_output_tokens"):
+        assert refused not in sent
+    payload = res.json()
+    assert payload["object"] == "response"
+    assert payload["model"] == "openai/gpt-6.2-astra"
+    assert payload["output"][0]["content"][0]["text"] == "resp-ready"
+
+    streamed = client.post(
+        "/plan/v1/responses",
+        json={"model": "openai/gpt-6.2-astra", "input": "Stream it", "stream": True},
+        headers=auth,
+    )
+    assert streamed.status_code == 200
+    assert streamed.headers["content-type"].startswith("text/event-stream")
+    assert "event: response.completed" in streamed.text
+    assert streamed.text.endswith("data: [DONE]\n\n")
+
+
+def test_first_token_timeout_env_default_and_clamping():
+    assert door_module.DEFAULT_FIRST_TOKEN_TIMEOUT_SECONDS == 5.0
+    assert door_module.FIRST_TOKEN_TIMEOUT_SECONDS == 5.0
+    assert door_module.resolve_first_token_timeout({}) == 5.0
+    assert door_module.resolve_first_token_timeout({"PLAN_DOOR_FIRST_TOKEN_TIMEOUT_S": "7.5"}) == 7.5
+    assert door_module.resolve_first_token_timeout({"PLAN_DOOR_FIRST_TOKEN_TIMEOUT_S": "0.001"}) == 0.05
+    assert door_module.resolve_first_token_timeout({"PLAN_DOOR_FIRST_TOKEN_TIMEOUT_S": "999"}) == 60.0
+    for bad in ("0", "-2", "nan", "inf", "abc"):
+        assert door_module.resolve_first_token_timeout({"PLAN_DOOR_FIRST_TOKEN_TIMEOUT_S": bad}) == 5.0
+
+
+def test_stalled_seat_fails_over_cools_down_and_never_leaks_tokens(caplog):
+    now = [100.0]
+    pool = FakePool(["stalled-secret-seat", "healthy-seat"])
+    seen: list[str] = []
+
+    def answer(request: httpx.Request):
+        auth = request.headers["Authorization"]
+        seen.append(auth)
+        if auth == "Bearer token-stalled-secret-seat":
+            raise httpx.ReadTimeout("timed out reading headers")
+        return httpx.Response(200, text=finished("from healthy"))
+
+    door = PlanDoor(
+        pool_loader=lambda: pool,
+        client_factory=lambda: httpx.Client(transport=httpx.MockTransport(answer)),
+        headers_for=lambda token: {"Authorization": f"Bearer {token}"},
+        to_input=plain_input,
+        clamp_effort=lambda effort, _slug: effort,
+        clock=lambda: now[0],
+        first_token_timeout_seconds=5.0,
+        stall_cooldown_seconds=30.0,
+    )
+
+    with caplog.at_level("INFO", logger="plan_door"):
+        result = door.complete(BODY)
+
+    assert result["choices"][0]["message"]["content"] == "from healthy"
+    assert seen == ["Bearer token-stalled-secret-seat", "Bearer token-healthy-seat"]
+    # Transient stall must NOT permanently rest or kill the seat in Hermes' pool.
+    assert pool.resting == []
+    assert all(e.last_status is None for e in pool.entries())
+    # Logs must never leak auth tokens or seat secrets.
+    assert "token-stalled-secret-seat" not in caplog.text
+    assert "Bearer " not in caplog.text
+
+    # Accounts telemetry shows the stalled seat transiently degraded while cooldown is active.
+    acct = door.accounts()
+    assert (acct["signedIn"], acct["available"]) == (2, 1)
+    assert [a["state"] for a in acct["accounts"]] == ["degraded", "ready"]
+
+    # Immediate follow-up skips the degraded seat without waiting for another timeout.
+    seen.clear()
+    now[0] = 110.0
+    assert door.complete(BODY)["choices"][0]["message"]["content"] == "from healthy"
+    assert seen == ["Bearer token-healthy-seat"]
+
+    # Once the short cooldown expires, seat 1 automatically becomes ready and eligible again.
+    now[0] = 131.0
+    assert [a["state"] for a in door.accounts()["accounts"]] == ["ready", "ready"]
+
+
+def test_all_seats_stalling_returns_504_plan_timeout_without_leaking_tokens(monkeypatch, caplog):
+    pool = FakePool(["seat-alpha", "seat-beta"])
+
+    def always_stall(_request: httpx.Request):
+        raise httpx.ConnectTimeout("connect timed out")
+
+    door = PlanDoor(
+        pool_loader=lambda: pool,
+        client_factory=lambda: httpx.Client(transport=httpx.MockTransport(always_stall)),
+        headers_for=lambda token: {"Authorization": f"Bearer {token}"},
+        to_input=plain_input,
+        clock=lambda: 0.0,
+    )
+    client = _app(door, monkeypatch)
+    auth = {"Authorization": "Bearer door-secret"}
+    with caplog.at_level("INFO", logger="plan_door"):
+        resp = client.post("/plan/v1/chat/completions", json=BODY, headers=auth)
+    assert resp.status_code == 504
+    assert resp.json()["error"]["type"] == "plan_timeout"
+    assert "token-seat-alpha" not in resp.text and "token-seat-beta" not in resp.text
+    assert "token-seat-alpha" not in caplog.text and "token-seat-beta" not in caplog.text
+    assert pool.resting == []
+    failure = client.get("/plan/v1/accounts", headers=auth).json()["lastFailure"]
+    assert (failure["kind"], failure["status"]) == ("plan_timeout", 504)
+
+
+def test_keepalive_only_stream_past_first_token_deadline_fails_over():
+    now = [0.0]
+    pool = FakePool(["keepalive-stall", "healthy"])
+    seen: list[str] = []
+
+    class KeepaliveStream(httpx.SyncByteStream):
+        def __iter__(self):
+            yield b": keepalive\n\n"
+            now[0] += 6.0
+            yield b": still waiting\n\n"
+
+    def answer(request: httpx.Request):
+        auth = request.headers["Authorization"]
+        seen.append(auth)
+        if auth == "Bearer token-keepalive-stall":
+            return httpx.Response(200, stream=KeepaliveStream())
+        return httpx.Response(200, text=finished("healthy-after-keepalive"))
+
+    door = PlanDoor(
+        pool_loader=lambda: pool,
+        client_factory=lambda: httpx.Client(transport=httpx.MockTransport(answer)),
+        headers_for=lambda token: {"Authorization": f"Bearer {token}"},
+        to_input=plain_input,
+        clock=lambda: now[0],
+        first_token_timeout_seconds=5.0,
+    )
+    result = door.complete(BODY)
+    assert result["choices"][0]["message"]["content"] == "healthy-after-keepalive"
+    assert seen == ["Bearer token-keepalive-stall", "Bearer token-healthy"]
+
+
+def test_real_socket_first_token_timeout_failover_and_slow_thinking_survival(monkeypatch):
+    import socket
+    import threading
+
+    monkeypatch.setenv("PLAN_DOOR_FIRST_TOKEN_TIMEOUT_S", "0.15")
+
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("127.0.0.1", 0))
+    port = srv.getsockname()[1]
+    srv.listen(8)
+    stop = threading.Event()
+    auths_seen: list[str] = []
+
+    def serve():
+        while not stop.is_set():
+            srv.settimeout(0.1)
+            try:
+                conn, _ = srv.accept()
+            except socket.timeout:
+                continue
+
+            def handle(sock: socket.socket):
+                try:
+                    raw = sock.recv(8192).decode("utf-8", "replace")
+                    auth_line = next((line for line in raw.splitlines() if line.lower().startswith("authorization:")), "")
+                    auths_seen.append(auth_line.split(":", 1)[1].strip() if ":" in auth_line else "")
+                    if "token-hang-headers" in auth_line:
+                        stop.wait(5.0)
+                    elif "token-hang-body" in auth_line:
+                        sock.sendall(
+                            b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+                            b"Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
+                        )
+                        stop.wait(5.0)
+                    elif "token-slow-think" in auth_line:
+                        sock.sendall(
+                            b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+                            b"Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
+                        )
+                        first_ev = b'data: {"type": "response.created"}\n\n'
+                        sock.sendall(f"{len(first_ev):x}\r\n".encode() + first_ev + b"\r\n")
+                        # Pause longer than first_token_timeout (0.15s) AFTER first event: must NOT time out.
+                        time.sleep(0.32)
+                        rest = finished("thought-deeply").encode("utf-8")
+                        sock.sendall(f"{len(rest):x}\r\n".encode() + rest + b"\r\n0\r\n\r\n")
+                    else:
+                        body_bytes = finished("fast-healthy").encode("utf-8")
+                        sock.sendall(
+                            b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+                            + f"Content-Length: {len(body_bytes)}\r\nConnection: close\r\n\r\n".encode()
+                            + body_bytes
+                        )
+                except OSError:
+                    pass
+                finally:
+                    sock.close()
+
+            threading.Thread(target=handle, args=(conn,), daemon=True).start()
+
+    server_thread = threading.Thread(target=serve, daemon=True)
+    server_thread.start()
+    try:
+        # 1) Hung headers seat -> fails over to hung body seat -> fails over to healthy seat in well under 2s.
+        door = PlanDoor(
+            pool_loader=lambda: FakePool(["hang-headers", "hang-body", "healthy"]),
+            headers_for=lambda token: {"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+            to_input=plain_input,
+            base_url=f"http://127.0.0.1:{port}",
+            stall_cooldown_seconds=30.0,
+        )
+        t0 = time.monotonic()
+        res = door.complete({**BODY, "model": "openai/gpt-6.2-astra", "reasoning_effort": "high"})
+        elapsed = time.monotonic() - t0
+        assert res["choices"][0]["message"]["content"] == "fast-healthy"
+        assert elapsed < 2.0
+        assert auths_seen == ["Bearer token-hang-headers", "Bearer token-hang-body", "Bearer token-healthy"]
+
+        # 2) Slow-thinking seat: emits first SSE event fast, then pauses > first_token_timeout before completing.
+        auths_seen.clear()
+        think_door = PlanDoor(
+            pool_loader=lambda: FakePool(["slow-think", "unused-backup"]),
+            headers_for=lambda token: {"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+            to_input=plain_input,
+            base_url=f"http://127.0.0.1:{port}",
+        )
+        res2 = think_door.complete({**BODY, "model": "openai/gpt-6.2-astra", "reasoning_effort": "xhigh"})
+        assert res2["choices"][0]["message"]["content"] == "thought-deeply"
+        assert auths_seen == ["Bearer token-slow-think"]
+    finally:
+        stop.set()
+        srv.close()
+        server_thread.join(timeout=2.0)
+
+
+def test_simultaneous_burst_above_capacity_fails_fast_with_503_without_queuing(monkeypatch):
+    import threading
+
+    import anyio
+
+    monkeypatch.setenv("PLAN_DOOR_CONCURRENT_CALLS", "4")
+    monkeypatch.setenv(door_module.TOKEN_ENV, "door-secret")
+    entered = threading.Barrier(4, timeout=5.0)
+    release = threading.Event()
+
+    def answer(_request: httpx.Request):
+        entered.wait()
+        release.wait(timeout=5.0)
+        return httpx.Response(200, text=finished("admitted"))
+
+    door = make_door(FakePool(["a", "b", "c", "d"]), answer)
+    app = fastapi.FastAPI()
+    door_module.install(app, door, keeper=False)
+    auth = {"Authorization": "Bearer door-secret"}
+
+    async def exercise():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://plan.test") as client:
+            statuses: list[int] = []
+            errors: list[str] = []
+
+            async def worker():
+                res = await client.post("/plan/v1/chat/completions", json=BODY, headers=auth)
+                statuses.append(res.status_code)
+                if res.status_code != 200:
+                    errors.append(res.json()["error"]["type"])
+
+            async with anyio.create_task_group() as tg:
+                # Fire 8 simultaneous requests before any thread acquires the worker pool:
+                # exactly 4 must be admitted and 4 must fail fast with 503 door_full.
+                for _ in range(8):
+                    tg.start_soon(worker)
+                deadline = time.monotonic() + 5.0
+                while len(errors) < 4 and time.monotonic() < deadline:
+                    await anyio.sleep(0.01)
+                assert errors == ["door_full"] * 4
+                release.set()
+
+            assert sorted(statuses) == [200, 200, 200, 200, 503, 503, 503, 503]
+            final = (await client.get("/plan/v1/accounts", headers=auth)).json()
+            assert (final["callsRunning"], final["callCapacity"]) == (0, 4)
+
+    anyio.run(exercise)
+
+
+def test_degraded_lower_tier_seat_does_not_mask_unsupported_model_as_timeout():
+    now = [10.0]
+    pool = FakePool(["plus", "pro"])
+    stall_plus = [True]
+
+    def answer(request: httpx.Request):
+        auth = request.headers["Authorization"]
+        if request.method == "GET":
+            slugs = [{"slug": "gpt-6-luna"}] if auth == "Bearer token-plus" else [{"slug": "gpt-6.2-astra"}]
+            return httpx.Response(200, json={"models": slugs})
+        if auth == "Bearer token-plus" and stall_plus[0]:
+            raise httpx.ReadTimeout("stalled")
+        return httpx.Response(200, text=finished("ok"))
+
+    door = PlanDoor(
+        pool_loader=lambda: pool,
+        client_factory=lambda: httpx.Client(transport=httpx.MockTransport(answer)),
+        headers_for=lambda token: {"Authorization": f"Bearer {token}"},
+        to_input=plain_input,
+        clock=lambda: now[0],
+        stall_cooldown_seconds=30.0,
+    )
+    assert door.models() == ["gpt-6-luna", "gpt-6.2-astra"]
+
+    # Degrade the Plus seat on a model it actually offers.
+    with pytest.raises(PlanDoorError) as stalled_err:
+        door.complete({**BODY, "model": "openai/gpt-6-luna"})
+    assert stalled_err.value.status == 504
+
+    # Asking for a model neither seat offers (or one only Pro offers while Pro rests) must still
+    # return 404 model_not_on_plan rather than blaming Plus's unrelated transient degradation.
+    with pytest.raises(PlanDoorError) as unsupported_err:
+        door.complete({**BODY, "model": "openai/gpt-99"})
+    assert unsupported_err.value.status == 404
+    assert unsupported_err.value.kind == "model_not_on_plan"
