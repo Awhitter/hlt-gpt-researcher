@@ -1183,8 +1183,8 @@ def test_simultaneous_burst_above_capacity_fails_fast_with_503_without_queuing(m
             statuses: list[int] = []
             errors: list[str] = []
 
-            async def worker():
-                res = await client.post("/plan/v1/chat/completions", json=BODY, headers=auth)
+            async def worker(endpoint):
+                res = await client.post(endpoint, json=BODY, headers=auth)
                 statuses.append(res.status_code)
                 if res.status_code != 200:
                     errors.append(res.json()["error"]["type"])
@@ -1192,8 +1192,8 @@ def test_simultaneous_burst_above_capacity_fails_fast_with_503_without_queuing(m
             async with anyio.create_task_group() as tg:
                 # Fire 8 simultaneous requests before any thread acquires the worker pool:
                 # exactly 4 must be admitted and 4 must fail fast with 503 door_full.
-                for _ in range(8):
-                    tg.start_soon(worker)
+                for endpoint in ("/plan/v1/chat/completions", "/plan/v1/chat/completions/single-attempt") * 4:
+                    tg.start_soon(worker, endpoint)
                 deadline = time.monotonic() + 5.0
                 while len(errors) < 4 and time.monotonic() < deadline:
                     await anyio.sleep(0.01)

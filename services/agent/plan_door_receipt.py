@@ -8,6 +8,61 @@ from collections.abc import Iterator, Mapping
 from typing import Any
 
 
+class PlanDoorError(Exception):
+    """A call the door cannot serve. ``status`` is what Katailyst sees; any of them means use the Gateway."""
+
+    def __init__(self, status: int, kind: str, message: str):
+        super().__init__(message)
+        self.status = status
+        self.kind = kind
+        self.message = message
+
+    def body(self) -> dict[str, Any]:
+        return {"error": {"type": self.kind, "message": self.message}}
+
+
+def private_failure(status: int) -> PlanDoorError:
+    """Only fixed local categories may leave the private subscription route."""
+    if status == 400:
+        return PlanDoorError(400, "invalid_request", "the private model request is invalid")
+    if status in (402, 429):
+        return PlanDoorError(429, "plan_unavailable", "the private plan call is unavailable")
+    if status in (408, 504):
+        return PlanDoorError(504, "plan_timeout", "the private plan call timed out")
+    return PlanDoorError(502, "plan_error", "the private plan call could not be confirmed")
+
+
+def collect_response(events: Iterator[dict[str, Any]], *, private: bool = False) -> dict[str, Any]:
+    """The finished response from a Codex event stream.
+
+    Output items are taken from ``response.output_item.done`` as they finish: the closing
+    ``response.completed`` event has been seen with ``output: null`` (Hermes, May 2026), so it is
+    only used for usage and status, and for its output when no item event came.
+    """
+    items: list[dict[str, Any]] = []
+    final: dict[str, Any] | None = None
+    for event in events:
+        kind = event.get("type")
+        if kind == "response.output_item.done" and isinstance(event.get("item"), dict):
+            items.append(event["item"])
+        elif kind in {"response.completed", "response.incomplete"} and isinstance(event.get("response"), dict):
+            final = event["response"]
+        elif kind in {"response.failed", "error"}:
+            failed = event.get("response") if isinstance(event.get("response"), dict) else event
+            error = failed.get("error") if isinstance(failed.get("error"), dict) else failed
+            code = str(error.get("code") or error.get("type") or "plan_failed")
+            status = 429 if "limit" in code or "quota" in code else 502
+            if private:
+                raise private_failure(status)
+            reason = str(error.get("message") or "").strip()[:200]
+            raise PlanDoorError(status, code, reason or "the plan did not finish this call")
+    if final is None:
+        raise PlanDoorError(502, "plan_incomplete", "the plan's answer ended early")
+    if not items and isinstance(final.get("output"), list):
+        items = [item for item in final["output"] if isinstance(item, dict)]
+    return {**final, "output": items}
+
+
 def plan_receipt(response: Mapping[str, Any], requested_model: str) -> dict[str, Any]:
     """Keep the caller's route and the model evidence the provider actually returned."""
     receipt: dict[str, Any] = {"served": True, "model": requested_model}
