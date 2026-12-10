@@ -83,6 +83,7 @@ jobs:
           pytest -q \
             tests/test_agent_boot.py \
             tests/test_plan_door.py \
+            tests/test_plan_door_single_attempt.py \
             tests/test_plan_door_oauth.py \
             tests/test_computer_surface.py \
             tests/test_codex_astra_patch_contract.py \

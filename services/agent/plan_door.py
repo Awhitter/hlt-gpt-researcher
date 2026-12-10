@@ -31,11 +31,11 @@ import httpcore
 import httpx
 
 try:
-    from plan_door_receipt import chat_completion, plan_receipt, stream_chunks
+    from plan_door_receipt import PlanDoorError, chat_completion, collect_response, plan_receipt, private_failure, stream_chunks
 except ModuleNotFoundError as exc:
     if exc.name != "plan_door_receipt":
         raise
-    from services.agent.plan_door_receipt import chat_completion, plan_receipt, stream_chunks
+    from services.agent.plan_door_receipt import PlanDoorError, chat_completion, collect_response, plan_receipt, private_failure, stream_chunks
 
 logger = logging.getLogger("plan_door")
 
@@ -126,19 +126,6 @@ def resolve_first_token_timeout(env: Mapping[str, str] | None = None) -> float:
 
 CONCURRENT_CALLS = resolve_concurrent_calls()
 FIRST_TOKEN_TIMEOUT_SECONDS = resolve_first_token_timeout()
-
-
-class PlanDoorError(Exception):
-    """A call the door cannot serve. ``status`` is what Katailyst sees; any of them means use the Gateway."""
-
-    def __init__(self, status: int, kind: str, message: str):
-        super().__init__(message)
-        self.status = status
-        self.kind = kind
-        self.message = message
-
-    def body(self) -> dict[str, Any]:
-        return {"error": {"type": self.kind, "message": self.message}}
 
 
 def door_token(env: Mapping[str, str] | None = None) -> str:
@@ -511,35 +498,6 @@ def _sse_events(
             yield _emit(event)
 
 
-def collect_response(events: Iterator[dict[str, Any]]) -> dict[str, Any]:
-    """The finished response from a Codex event stream.
-
-    Output items are taken from ``response.output_item.done`` as they finish: the closing
-    ``response.completed`` event has been seen with ``output: null`` (Hermes, May 2026), so it is
-    only used for usage and status, and for its output when no item event came.
-    """
-    items: list[dict[str, Any]] = []
-    final: dict[str, Any] | None = None
-    for event in events:
-        kind = event.get("type")
-        if kind == "response.output_item.done" and isinstance(event.get("item"), dict):
-            items.append(event["item"])
-        elif kind in {"response.completed", "response.incomplete"} and isinstance(event.get("response"), dict):
-            final = event["response"]
-        elif kind in {"response.failed", "error"}:
-            failed = event.get("response") if isinstance(event.get("response"), dict) else event
-            error = failed.get("error") if isinstance(failed.get("error"), dict) else failed
-            code = str(error.get("code") or error.get("type") or "plan_failed")
-            status = 429 if "limit" in code or "quota" in code else 502
-            reason = str(error.get("message") or "").strip()[:200]
-            raise PlanDoorError(status, code, reason or "the plan did not finish this call")
-    if final is None:
-        raise PlanDoorError(502, "plan_incomplete", "the plan's answer ended early")
-    if not items and isinstance(final.get("output"), list):
-        items = [item for item in final["output"] if isinstance(item, dict)]
-    return {**final, "output": items}
-
-
 def responses_stream_chunks(response: Mapping[str, Any]) -> Iterator[str]:
     """One finished Responses answer as OpenAI Responses SSE events, ending with ``[DONE]``."""
     seq = 0
@@ -900,7 +858,7 @@ class PlanDoor:
         current = next((item for item in pool.entries() if item.id == entry_id), None)
         return current is not None and getattr(current, "last_status", None) != "dead"
 
-    def _execute_responses(self, request: Mapping[str, Any]) -> dict[str, Any]:
+    def _execute_responses(self, request: Mapping[str, Any], *, single_attempt: bool = False) -> dict[str, Any]:
         model_slug = str(request["model"])
         pool = self._pool_loader()
         ft_timeout = self.first_token_timeout_seconds()
@@ -912,7 +870,7 @@ class PlanDoor:
         stalled = False
         skipped_degraded = False
         with self._client_factory() as client:
-            while True:
+            while not single_attempt or not tried:
                 entry = None
                 if retry_entry is not None:
                     entry = retry_entry
@@ -944,6 +902,9 @@ class PlanDoor:
                         json=request,
                     ) as answer:
                         if answer.status_code != 200:
+                            if single_attempt:
+                                # Do not read or persist a provider error, refresh, or submit to a second seat.
+                                raise private_failure(answer.status_code)
                             self._first_token_backend.arm(self._clock() + max(ft_timeout, 2.0))
                             if answer.status_code == 401:
                                 answer.read()
@@ -1010,10 +971,11 @@ class PlanDoor:
                                     first_event_deadline=deadline,
                                     clock=self._clock,
                                     on_first_event=_on_first_event,
-                                )
+                                ),
+                                private=single_attempt,
                             )
                         except PlanDoorError as error:
-                            if error.status != 429:
+                            if single_attempt or error.status != 429:
                                 raise
                             logger.info("plan door: account %s ran out mid-call, trying the next one", len(tried))
                             pool.mark_exhausted_and_rotate(
@@ -1023,7 +985,7 @@ class PlanDoor:
                             )
                             continue
                 except (httpx.TimeoutException, _FirstTokenTimeout):
-                    if saw_first_event:
+                    if single_attempt or saw_first_event:
                         raise PlanDoorError(
                             504,
                             "plan_timeout",
@@ -1050,11 +1012,21 @@ class PlanDoor:
             raise PlanDoorError(404, "model_not_on_plan", f"{model_slug} is not on the plan")
         raise PlanDoorError(429, "plans_busy", "every signed-in plan is resting; use the Gateway")
 
-    def complete(self, body: Mapping[str, Any]) -> dict[str, Any]:
+    def complete(self, body: Mapping[str, Any], *, single_attempt: bool = False) -> dict[str, Any]:
         request = responses_request(body, to_input=self._to_input, clamp_effort=self._clamp_effort)
         requested = str(body.get("model"))
-        finished = self._execute_responses(request)
+        finished = self._execute_responses(request, single_attempt=single_attempt)
         return chat_completion(finished, requested)
+
+    def complete_single_attempt(self, body: Mapping[str, Any]) -> dict[str, Any]:
+        try:
+            return self.complete(body, single_attempt=True)
+        except PlanDoorError as error:
+            status = error.status
+        except Exception:
+            # A converter, account store or transport can include private input in its exception.
+            status = 502
+        raise private_failure(status)
 
     def complete_responses(self, body: Mapping[str, Any]) -> dict[str, Any]:
         request = responses_passthrough_request(body, clamp_effort=self._clamp_effort)
@@ -1384,6 +1356,7 @@ def install(
         *,
         runner: Callable[[Mapping[str, Any]], dict[str, Any]],
         streamer: Callable[[Mapping[str, Any]], Iterator[str]],
+        private: bool = False,
     ):
         if (shut := closed(authorization)) is not None:
             return shut
@@ -1413,7 +1386,7 @@ def install(
             return refusal(PlanDoorError(502, "plan_unreachable", "the plan could not be reached"))
         finally:
             lane.release_on_behalf_of(borrower)
-        logger.info("plan door: %s answered in %.1fs", result["model"], time.monotonic() - started)
+        logger.info("plan door: %s answered in %.1fs", "private request" if private else result["model"], time.monotonic() - started)
         if body.get("stream") is True:
             return StreamingResponse(streamer(result), media_type="text/event-stream")
         return JSONResponse(result)
@@ -1425,6 +1398,12 @@ def install(
             authorization,
             runner=door.complete,
             streamer=stream_chunks,
+        )
+
+    @app.post("/plan/v1/chat/completions/single-attempt")
+    async def plan_chat_single_attempt(request: Request, authorization: str | None = Header(default=None)):
+        return await _handle_model_call(
+            request, authorization, runner=door.complete_single_attempt, streamer=stream_chunks, private=True,
         )
 
     @app.post("/plan/v1/responses")

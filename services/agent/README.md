@@ -274,6 +274,7 @@ one per account), so it also answers model calls for Katailyst's own runner (`pl
 | Route | What it does |
 |---|---|
 | `POST /plan/v1/chat/completions` | One OpenAI chat-completions call (tools, JSON schema, `reasoning_effort` / `reasoning.effort` passthrough) answered on a plan |
+| `POST /plan/v1/chat/completions/single-attempt` | A private call returns the same JSON or SSE plan receipt after at most one upstream submission. A timeout or refusal ends that attempt. Older deployments return 404 on this path. |
 | `POST /plan/v1/responses` | One OpenAI Responses API call (`input`, `instructions`, tools, `text`, `reasoning_effort` / `reasoning.effort` passthrough) answered on a plan |
 | `GET /plan/v1/models` | The models the signed-in plan offers, from Codex's own list (kept ten minutes) |
 | `GET /plan/v1/accounts` | How many plan accounts are signed in, how many can answer now, and each one's state and sign-in expiry (by position, never by email) |
