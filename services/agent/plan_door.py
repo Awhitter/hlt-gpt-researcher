@@ -23,13 +23,19 @@ import math
 import os
 import threading
 import time
-import uuid
 from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import httpcore
 import httpx
+
+try:
+    from plan_door_receipt import chat_completion, plan_receipt, stream_chunks
+except ModuleNotFoundError as exc:
+    if exc.name != "plan_door_receipt":
+        raise
+    from services.agent.plan_door_receipt import chat_completion, plan_receipt, stream_chunks
 
 logger = logging.getLogger("plan_door")
 
@@ -532,70 +538,6 @@ def collect_response(events: Iterator[dict[str, Any]]) -> dict[str, Any]:
     if not items and isinstance(final.get("output"), list):
         items = [item for item in final["output"] if isinstance(item, dict)]
     return {**final, "output": items}
-
-
-def chat_completion(response: Mapping[str, Any], requested_model: str) -> dict[str, Any]:
-    """The chat-completions answer for a finished Responses answer."""
-    text: list[str] = []
-    calls: list[dict[str, Any]] = []
-    for item in response.get("output") or []:
-        kind = item.get("type")
-        if kind == "message":
-            for part in item.get("content") or []:
-                if isinstance(part, Mapping) and part.get("type") in {"output_text", "text"}:
-                    text.append(str(part.get("text") or ""))
-        elif kind == "function_call":
-            calls.append({
-                "id": str(item.get("call_id") or item.get("id") or f"call_{uuid.uuid4().hex[:24]}"),
-                "type": "function",
-                "function": {"name": str(item.get("name") or ""), "arguments": str(item.get("arguments") or "{}")},
-            })
-    message: dict[str, Any] = {"role": "assistant", "content": "".join(text) if text else None}
-    if calls:
-        message["tool_calls"] = calls
-    incomplete = response.get("status") == "incomplete"
-    finish = "tool_calls" if calls else ("length" if incomplete else "stop")
-    usage = response.get("usage") if isinstance(response.get("usage"), Mapping) else {}
-    prompt = int(usage.get("input_tokens") or 0)
-    completion = int(usage.get("output_tokens") or 0)
-    cached = (usage.get("input_tokens_details") or {}).get("cached_tokens") if isinstance(usage.get("input_tokens_details"), Mapping) else None
-    reasoning = (usage.get("output_tokens_details") or {}).get("reasoning_tokens") if isinstance(usage.get("output_tokens_details"), Mapping) else None
-    out_usage: dict[str, Any] = {
-        "prompt_tokens": prompt,
-        "completion_tokens": completion,
-        "total_tokens": int(usage.get("total_tokens") or prompt + completion),
-    }
-    if isinstance(cached, int):
-        out_usage["prompt_tokens_details"] = {"cached_tokens": cached}
-    if isinstance(reasoning, int):
-        out_usage["completion_tokens_details"] = {"reasoning_tokens": reasoning}
-    return {
-        "id": f"chatcmpl-plan-{response.get('id') or uuid.uuid4().hex}",
-        "object": "chat.completion",
-        "created": int(response.get("created_at") or time.time()),
-        "model": requested_model,
-        "choices": [{"index": 0, "message": message, "finish_reason": finish}],
-        "usage": out_usage,
-        # Katailyst reads this to record the call as served on a plan, not by the Gateway.
-        "plan": {"served": True, "model": requested_model},
-    }
-
-
-def stream_chunks(completion: Mapping[str, Any]) -> Iterator[str]:
-    """One finished answer as chat-completions stream chunks, ending with usage and ``[DONE]``."""
-    base = {"id": completion["id"], "object": "chat.completion.chunk", "created": completion["created"], "model": completion["model"]}
-    choice = completion["choices"][0]
-    message = choice["message"]
-    delta: dict[str, Any] = {"role": "assistant"}
-    if message.get("content"):
-        delta["content"] = message["content"]
-    if message.get("tool_calls"):
-        delta["tool_calls"] = [{"index": i, **call} for i, call in enumerate(message["tool_calls"])]
-    yield f"data: {json.dumps({**base, 'choices': [{'index': 0, 'delta': delta, 'finish_reason': None}]})}\n\n"
-    last = {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": choice["finish_reason"]}],
-            "usage": completion["usage"], "plan": completion["plan"]}
-    yield f"data: {json.dumps(last)}\n\n"
-    yield "data: [DONE]\n\n"
 
 
 def responses_stream_chunks(response: Mapping[str, Any]) -> Iterator[str]:
@@ -1122,7 +1064,7 @@ class PlanDoor:
             **finished,
             "object": str(finished.get("object") or "response"),
             "model": requested,
-            "plan": {"served": True, "model": requested},
+            "plan": plan_receipt(finished, requested),
         }
 
     @staticmethod

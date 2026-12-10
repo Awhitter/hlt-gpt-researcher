@@ -572,6 +572,40 @@ def test_the_door_answers_plain_and_streamed_calls(monkeypatch):
     assert (accounts["callsRunning"], accounts["callCapacity"], accounts["lastFailure"]) == (0, door_module.CONCURRENT_CALLS, None)
 
 
+@pytest.mark.parametrize("endpoint", ["chat/completions", "responses"])
+@pytest.mark.parametrize("stream", [False, True])
+def test_receipt_preserves_provider_evidence_separately_from_requested_policy(monkeypatch, endpoint, stream):
+    reported = {"model": "gpt-6.2-sol-2026-12-01", "reasoning": {"effort": "medium"}}
+    finished_event = {"type": "response.completed", "response": {"id": "resp_1", "status": "completed", **reported}}
+    client = _app(make_door(FakePool(["a"]), lambda _: httpx.Response(200, text=sse(finished_event))), monkeypatch)
+    body = {"messages": BODY["messages"]} if endpoint == "chat/completions" else {"input": "Say ready."}
+    requested = "openai/gpt-6.2-astra"
+    result = client.post(
+        "/plan/v1/" + endpoint,
+        json={**body, "model": requested, "reasoning_effort": "high", "stream": stream},
+        headers={"Authorization": "Bearer door-secret"},
+    )
+    assert result.status_code == 200
+    if stream:
+        packets = [json.loads(line[6:]) for line in result.text.splitlines() if line.startswith("data: {")]
+        answer = packets[-1] if endpoint == "chat/completions" else packets[-1]["response"]
+    else:
+        answer = result.json()
+    assert answer["model"] == requested
+    assert answer["plan"] == {
+        "served": True, "model": requested,
+        "providerModel": "gpt-6.2-sol-2026-12-01", "providerReasoningEffort": "medium",
+    }
+
+
+@pytest.mark.parametrize("metadata", [
+    {}, {"model": ["wrong shape"], "reasoning": "high"},
+    {"model": "not a model id", "reasoning": {"effort": ["high"]}},
+])
+def test_missing_provider_evidence_stays_absent(metadata):
+    assert door_module.plan_receipt(metadata, BODY["model"]) == {"served": True, "model": BODY["model"]}
+
+
 def test_accounts_reports_the_last_miss_by_kind_status_and_time_only(monkeypatch):
     door = make_door(FakePool(["a"]), lambda _r: httpx.Response(429, json={"error": {"message": "secret detail"}}))
     client = _app(door, monkeypatch)

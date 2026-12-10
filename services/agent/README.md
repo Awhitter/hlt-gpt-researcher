@@ -280,6 +280,8 @@ one per account), so it also answers model calls for Katailyst's own runner (`pl
 | `POST /plan/v1/oauth/start` | Starts a browser PKCE S256 ChatGPT sign-in challenge (15-minute TTL, bounded pending store) without returning `code_verifier` |
 | `POST /plan/v1/oauth/exchange` | Exchanges the pasted callback URL or authorization code at OpenAI, atomically adds or deduplicates the seat in `$HERMES_HOME/auth.json`, invalidates the `/models` cache, and returns the redacted accounts summary |
 
+Subscription replies keep the requested route in `model` and `plan.model`. When the provider identifies its model or reasoning effort in the finished response, the receipt also includes `plan.providerModel` or `plan.providerReasoningEffort`. Each field is independent. A missing field means the provider did not supply a usable value.
+
 Each route needs `Authorization: Bearer $HLT_PLAN_DOOR_TOKEN`. The door asks the Codex Responses
 endpoint with the credential pool's current account. An account that answers 402 or 429, reports a
 usage limit mid-answer, or is refused by name with a 403, rests until the reset time the plan gives
