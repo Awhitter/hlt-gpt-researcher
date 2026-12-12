@@ -50,6 +50,7 @@ as hybrid-research context via `DOC_PATH`.
 
 ```
 backend/server/hlt_extensions.py      auth · readiness · MCP presets · prepare_research_request · install()
+backend/server/hlt_gather.py          /gather · one web lookup and a numbered search result list for Katailyst
 backend/server/hlt_scope_inference.py Auto scope (heuristics → optional FAST_LLM tiebreak)
 backend/server/hlt_brain.py           /api/brain/* estate context, library, Linear
 backend/server/hlt_media.py           Cloudinary for the media scope
@@ -92,6 +93,13 @@ following servers auto-mount from `.mcp.json`:
    `deep_research`, `quick_search`, `write_report`, `get_research_sources`,
    `get_research_context`; resource: `research://{topic}`. Owner's manual:
    `docs/usage/owners-manual.md`.
+
+Katailyst’s Mastery Research shortcut uses `POST /gather`. It saves one quick
+summary with the public links supplied to the model, in the same order. The
+links describe search inputs. The summary remains a synthesis. A search with
+no usable sources skips the model and returns no findings. The provider
+issues a response_id for each completed request, even an empty one. Keep the source
+list and summary on the same search when updating this adapter.
 
 Standalone browser UI (`gpt-researcher-ui`, formerly on Vercel) was **retired
 30 Nov 2026**: human and agent research runs through **Katailyst**

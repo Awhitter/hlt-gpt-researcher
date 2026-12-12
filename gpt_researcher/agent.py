@@ -550,7 +550,10 @@ class GPTResearcher:
         if not aggregated_summary:
             return search_results
 
-        # Format results for summary
+        return await self.summarize_search_results(query, search_results)
+
+    async def summarize_search_results(self, query: str, search_results: list[dict]) -> str:
+        """Summarize the given rows in order so callers can retain the citation index."""
         context = ""
         for i, result in enumerate(search_results, 1):
             content = result.get('content') or result.get('body') or result.get('raw_content') or ''

@@ -96,6 +96,8 @@ jobs:
             tests/test_hlt_suggestions.py \
             tests/test_product_tools.py \
             tests/test_hlt_extensions.py \
+            tests/test_hlt_gather.py \
+            tests/test_quick_search.py::TestQuickSearchLimits \
             tests/test_hlt_grounding.py \
             tests/test_mcp_only_research.py \
             tests/test_hlt_scope_inference.py \
