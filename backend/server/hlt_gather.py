@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
@@ -39,9 +40,13 @@ def _search_pages(results: list) -> list[dict[str, str]]:
                 or re.search(r'[\s\x00-\x1f<>\\]', url)
                 or not public_source_url_allowed(url)[0]):
             continue
-        content = _first_text(row, "content", "body", "raw_content", "snippet")
-        if content:
-            pages.append({"url": url, "title": _first_text(row, "title"), "content": content})
+        # Firecrawl falls back to the title in "body" when it has no page text.
+        title = _first_text(row, "title")
+        for key in ("content", "body", "raw_content", "snippet"):
+            content = _first_text(row, key)
+            if content and content != title:
+                pages.append({"url": url, "title": title, "content": content})
+                break
     return pages
 
 
@@ -79,12 +84,20 @@ async def katailyst_gather(request: Request):
     results = await researcher.quick_search(
         query=keyword, query_domains=query.get("domains"), aggregated_summary=False,
     )
+    if not isinstance(results, list):
+        return JSONResponse(status_code=502, content={"detail": "Invalid web search response"})
     pages = _search_pages(results)
     findings = []
     if pages:
         answer = await researcher.summarize_search_results(keyword, pages)
-        if isinstance(answer, str) and answer.strip():
-            findings.append(_finding(body.get("research_kind"), answer.strip(), pages))
+        if not isinstance(answer, str) or not answer.strip():
+            return JSONResponse(status_code=502, content={"detail": "No summary returned"})
+        findings.append(_finding(body.get("research_kind"), answer.strip(), pages))
 
-    # Retain the adapter's existing per-request estimate for Katailyst.
-    return {"findings": findings, "cost_usd": 0.01, "external_scan_id": None}
+    # A synchronous reply is final even when empty. Its ID is not a background job.
+    return {
+        "response_id": str(uuid4()),
+        "findings": findings,
+        "cost_usd": 0.01,  # Existing per-request estimate.
+        "external_scan_id": None,
+    }

@@ -97,7 +97,8 @@ following servers auto-mount from `.mcp.json`:
 Katailyst’s Mastery Research shortcut uses `POST /gather`. It saves one quick
 summary with the public links supplied to the model, in the same order. The
 links describe search inputs. The summary remains a synthesis. A search with
-no usable sources skips the model and returns no findings. Keep the source
+no usable sources skips the model and returns no findings. The provider
+issues a response_id for each completed request, even an empty one. Keep the source
 list and summary on the same search when updating this adapter.
 
 Standalone browser UI (`gpt-researcher-ui`, formerly on Vercel) was **retired

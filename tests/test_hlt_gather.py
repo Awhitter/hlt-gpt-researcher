@@ -1,6 +1,7 @@
 """Exercise the real quick-search prompt, route, and auth with no provider calls."""
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
+from uuid import UUID
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -49,6 +50,7 @@ def test_quick_summary_keeps_the_numbered_pages_from_one_lookup(gather):
     completion.return_value = "Clinic nurses coordinate care [2]."
     response = client.post("/gather", json=BODY, headers=HEADERS)
     assert response.status_code == 200
+    assert UUID(response.json()["response_id"]).version == 4
     lookup.assert_awaited_once()
     assert lookup.await_args.kwargs["query_domains"] == ["example.org"]
     completion.assert_awaited_once()
@@ -71,6 +73,7 @@ def test_quick_summary_keeps_the_numbered_pages_from_one_lookup(gather):
 @pytest.mark.parametrize("rows", [
     [],
     [None, {}, {"url": "https://example.org", "title": "Title alone"}],
+    [{"href": "https://example.org", "title": "Only a title", "body": "Only a title"}],
     [{"url": url, "content": "bad link"} for url in (
         "http://localhost/x", "https://user:pass@example.org", "file:///home",
         "https://example.org/a>)\n[fake](<https://example.org",
@@ -82,7 +85,18 @@ def test_no_usable_pages_skip_the_summary(gather, rows):
     response = client.post("/gather", json=BODY, headers=HEADERS)
     assert response.status_code == 200
     assert response.json()["findings"] == []
+    assert UUID(response.json()["response_id"]).version == 4
     completion.assert_not_awaited()
+
+
+@pytest.mark.parametrize("rows", [None, [{"href": "https://example.org", "body": "Text"}]])
+def test_provider_failures_do_not_issue_completion_receipts(gather, rows):
+    client, lookup, completion = gather
+    lookup.return_value = rows
+    completion.return_value = "  "
+    response = client.post("/gather", json=BODY, headers=HEADERS)
+    assert response.status_code == 502
+    assert "response_id" not in response.json()
 
 
 def test_source_links_survive_long_prose_without_interpreting_page_titles(gather):
