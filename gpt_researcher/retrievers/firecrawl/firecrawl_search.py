@@ -11,6 +11,10 @@ import os
 import requests
 
 
+class FirecrawlSearchError(RuntimeError):
+    """A strict search did not receive a usable response from Firecrawl."""
+
+
 class FirecrawlSearch:
     """Firecrawl search API retriever."""
 
@@ -35,9 +39,11 @@ class FirecrawlSearch:
         )
         self.base_url = f"{server_url.rstrip('/')}/v2/search"
 
-    def search(self, max_results=10):
+    def search(self, max_results=10, *, strict=False):
         """Search Firecrawl while distinguishing snippets from fetched page text."""
         if not self.api_key:
+            if strict:
+                raise FirecrawlSearchError("Firecrawl is unavailable")
             print(
                 "Firecrawl API key not found. Set the FIRECRAWL_API_KEY environment "
                 "variable to use the firecrawl retriever."
@@ -61,11 +67,14 @@ class FirecrawlSearch:
             )
             response.raise_for_status()
             payload = response.json()
-            data = payload.get("data") or {}
+            data = payload.get("data")
             # v2 groups results by source; this retriever asks for web only.
-            results = data.get("web", []) if isinstance(data, dict) else data
+            results = data.get("web") if isinstance(data, dict) else data
+            if strict and (payload.get("success") is False or payload.get("error")
+                           or not isinstance(results, list)):
+                raise FirecrawlSearchError("Invalid Firecrawl response")
             search_response = []
-            for result in results:
+            for result in results or []:
                 url = result.get("url")
                 if not url:
                     continue
@@ -82,6 +91,10 @@ class FirecrawlSearch:
                     item["raw_content"] = markdown
                 search_response.append(item)
             return search_response
+        except FirecrawlSearchError:
+            raise
         except Exception as e:
+            if strict:
+                raise FirecrawlSearchError("Firecrawl search failed") from e
             print(f"Error: {e}. Failed fetching sources. Resulting in empty response.")
             return []

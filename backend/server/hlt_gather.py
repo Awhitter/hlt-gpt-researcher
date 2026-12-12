@@ -1,6 +1,7 @@
 """One web search for a Katailyst finding, with the same source order as the prompt."""
 from __future__ import annotations
 
+import asyncio
 import re
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -8,6 +9,7 @@ from uuid import uuid4
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from gpt_researcher.retrievers.firecrawl.firecrawl_search import FirecrawlSearch, FirecrawlSearchError
 from gpt_researcher.source_policy import MAX_SOURCE_URL_CHARS, public_source_url_allowed
 
 _FINDING_TYPES = {
@@ -81,9 +83,20 @@ async def katailyst_gather(request: Request):
         return JSONResponse(status_code=400, content={"detail": "query.keyword required"})
 
     researcher = GPTResearcher(query=keyword, report_type="research_report")
-    results = await researcher.quick_search(
-        query=keyword, query_domains=query.get("domains"), aggregated_summary=False,
-    )
+    domains = query.get("domains")
+    # The default Firecrawl caller is best-effort and turns provider errors into [].
+    # Only a confirmed response can close a synchronous capture with zero results.
+    if researcher.retrievers[0] is FirecrawlSearch:
+        limit = researcher.cfg.max_search_results_per_query
+        search = FirecrawlSearch(keyword, query_domains=domains)
+        try:
+            results = (await asyncio.to_thread(search.search, max_results=limit, strict=True))[:limit]
+        except FirecrawlSearchError:
+            return JSONResponse(status_code=502, content={"detail": "Web search unavailable"})
+    else:
+        results = await researcher.quick_search(
+            query=keyword, query_domains=domains, aggregated_summary=False,
+        )
     if not isinstance(results, list):
         return JSONResponse(status_code=502, content={"detail": "Invalid web search response"})
     pages = _search_pages(results)
