@@ -16,7 +16,7 @@ def reset_at(value, now: float) -> str | None:
     """Only an actual future provider reset. Token expiry is unrelated."""
     if type(value) not in (int, float) or not now < value < 253402300799 or not math.isfinite(value):
         return None
-    return datetime.fromtimestamp(value, UTC).isoformat().replace("+00:00", "Z")
+    return datetime.fromtimestamp(value, UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
 def account_inventory(entries, listed) -> dict:

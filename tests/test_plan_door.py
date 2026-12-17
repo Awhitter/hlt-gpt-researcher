@@ -1351,7 +1351,7 @@ def test_distinct_inventory_prefers_working_copy_and_never_leaks_identity(monkey
         payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().strip("=")
         entry.access_token = f"header.{payload}.private"
     rows[0].last_status = rows[5].last_status = "dead"
-    for index, reset in [(2, now + 180), (3, now + 60), (4, None), (6, now - 30)]:
+    for index, reset in [(2, now + 60.25), (3, now + 60), (4, None), (6, now - 30)]:
         rows[index].last_status = "exhausted"
         rows[index].last_error_reset_at = reset
     door = make_door(pool, lambda _r: pytest.fail("status must not call a model"))
@@ -1360,9 +1360,9 @@ def test_distinct_inventory_prefers_working_copy_and_never_leaks_identity(monkey
     assert report["signedIn"] == 9  # legacy row count
     assert report["inventory"] == {
         "signedIn": 5, "ready": 2, "resting": 2, "degraded": 1, "signedOut": 1,
-        "duplicateEntries": 2, "unidentifiedEntries": 1, "resetsAt": ["2027-01-15T08:01:00Z"],
+        "duplicateEntries": 2, "unidentifiedEntries": 1, "resetsAt": ["2027-01-15T08:01:00.000000Z"],
     }
-    assert report["accounts"][2]["resetAt"] == "2027-01-15T08:03:00Z"
+    assert report["accounts"][2]["resetAt"] == "2027-01-15T08:01:00.250000Z"
     assert report["accounts"][4]["resetAt"] is None
     assert report["accounts"][6]["resetAt"] is None
     assert "private" not in json.dumps(report)
