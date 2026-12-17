@@ -266,6 +266,13 @@ def test_delivery_specialist_profile_enforces_zero_raw_key_and_three_bounded_hel
         ports = svc["ports"]
         assert all(str(p).startswith("127.0.0.1:") for p in ports), f"{name} exposes non-loopback port"
 
+    # Relative bind mounts in an override file resolve from the root `-f` dir (KIT_DIR).
+    lead_volumes = services["delivery-specialist"]["volumes"]
+    mission_mounts = [v for v in lead_volumes if "delivery-missions.json" in str(v)]
+    assert len(mission_mounts) == 1
+    host_source = str(mission_mounts[0]).split(":", 1)[0]
+    assert (KIT_DIR / host_source).is_file(), f"Bind mount {host_source} does not resolve from {KIT_DIR}"
+
     env_example = (profile_dir / ".env.example").read_text(encoding="utf-8")
     assert "DELIVERY_LEAD_AGENT_REF=agent:delivery-specialist" in env_example
     for forbidden in (

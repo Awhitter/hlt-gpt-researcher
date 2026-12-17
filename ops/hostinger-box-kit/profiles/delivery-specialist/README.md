@@ -14,17 +14,19 @@ Deploys **Relay** (`agent:delivery-specialist`) plus three bounded `HLT_AGENT_SU
 ## Zero-Raw-Key Security Guarantees
 
 - **Zero raw provider keys on disk:** Every Browserbase/Stagehand, Vault MCP, SMS, and Lob/PostGrid action routes through Katailyst MCP using per-container revocable `KATAILYST2_MCP_TOKEN` credentials.
-- **No public dashboard ports:** Ports `8090–8093` bind exclusively to `127.0.0.1` and stay reachable only over Tailscale or Caddy's allowlisted `/hooks/agent*` path.
+- **No public dashboard ports:** Ports `8090–8093` bind exclusively to `127.0.0.1` and stay reachable over Tailscale only (the root `Caddyfile` routes only `main-agent:8080`, `helper-1:8081`, and `helper-2:8082` unless explicit Caddy routes are added).
 - **Single source of truth:** All discoveries, escalations, and verified receipts write straight into **The Vault** (`Hiring systems`, `Applications`, `Today`, `Employer record`) — zero separate dashboard.
 
 ## 5-Minute Deployment onto `julius-scout`
 
 ```bash
-# 1. Copy the profile onto the hardened Hostinger box
+# 1. Create the profiles folder and copy the profile onto the hardened Hostinger box
+ssh root@<julius-scout-ip> "mkdir -p /opt/hlt-box/profiles"
 scp -r ops/hostinger-box-kit/profiles/delivery-specialist root@<julius-scout-ip>:/opt/hlt-box/profiles/
 
 # 2. Append scoped Katailyst MCP + hook tokens to /opt/hlt-box/.env (chmod 600)
 #    using ops/hostinger-box-kit/profiles/delivery-specialist/.env.example
+#    (HLT_PLAN_DOOR_TOKEN is inherited from the base /opt/hlt-box/.env)
 
 # 3. Start Relay + its 3 bounded helpers alongside existing services
 ssh root@<julius-scout-ip> "cd /opt/hlt-box && docker compose -f docker-compose.yml -f profiles/delivery-specialist/docker-compose.override.yml --profile delivery-specialist up -d"
