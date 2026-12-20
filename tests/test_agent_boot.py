@@ -355,7 +355,7 @@ def test_briefing_is_shared_facts_plus_the_agent_s_own(tmp_path):
     briefing = (tmp_path / "grounding" / "AGENTS.md").read_text(encoding="utf-8")
 
     # Shared estate facts, written once.
-    assert "Healthcare Learning Technologies" in briefing
+    assert "Higher Learning Technologies" in briefing
     # Cleo's own section.
     assert "Authority is field-specific" in briefing
     assert "HLT Account API" in briefing
