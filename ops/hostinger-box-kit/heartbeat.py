@@ -259,17 +259,29 @@ def build_heartbeat_payload(
     containers: list[str],
     metrics: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    status, _reason = resolve_status(health, containers, metrics)
+    status, reason = resolve_status(health, containers, metrics)
+    arguments: dict[str, Any] = {
+        "code": system_code,
+        "status": status,
+    }
+    if status == "degraded" and reason:
+        arguments["note"] = str(reason)[:160]
+    if metrics:
+        compact_metrics: dict[str, int | float] = {}
+        for key in ("mem_used_pct", "swap_used_pct", "cpu_steal_pct", "oom_kills"):
+            val = metrics.get(key)
+            if isinstance(val, (int, float)) and not isinstance(val, bool) and val >= 0:
+                compact_metrics[key] = val
+        compact_metrics["containers"] = len(containers)
+        if compact_metrics:
+            arguments["metrics"] = compact_metrics
     return {
         "jsonrpc": "2.0",
         "id": 1,
         "method": "tools/call",
         "params": {
             "name": "system.heartbeat",
-            "arguments": {
-                "code": system_code,
-                "status": status,
-            },
+            "arguments": arguments,
         },
     }
 

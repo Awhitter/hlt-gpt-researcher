@@ -347,3 +347,22 @@ def test_heartbeat_host_metrics_detect_memory_swap_cpu_steal_and_oom_kills():
     assert hb.resolve_status(healthy_health, ["hlt-main-agent"], {"mem_used_pct": 92.5, "swap_used_pct": 0.0, "cpu_steal_pct": 1.0, "oom_kills": 0}) == ("degraded", "host_memory_pressure:92.5%")
     assert hb.resolve_status(healthy_health, ["hlt-main-agent"], {"mem_used_pct": 65.0, "swap_used_pct": 40.0, "cpu_steal_pct": 1.0, "oom_kills": 0}) == ("degraded", "host_swap_thrash:40.0%")
     assert hb.resolve_status(healthy_health, ["hlt-main-agent"], {"mem_used_pct": 65.0, "swap_used_pct": 0.0, "cpu_steal_pct": 1.0, "oom_kills": 1}) == ("degraded", "host_oom_kills:1")
+
+    metrics_payload = hb.build_heartbeat_payload(
+        system_code="hostinger-hermes-vps",
+        health=healthy_health,
+        containers=["hlt-main-agent", "hlt-box-caddy"],
+        metrics={"mem_used_pct": 92.5, "swap_used_pct": 10.0, "cpu_steal_pct": 1.5, "oom_kills": 0},
+    )
+    assert metrics_payload["params"]["arguments"] == {
+        "code": "hostinger-hermes-vps",
+        "status": "degraded",
+        "note": "host_memory_pressure:92.5%",
+        "metrics": {
+            "mem_used_pct": 92.5,
+            "swap_used_pct": 10.0,
+            "cpu_steal_pct": 1.5,
+            "oom_kills": 0,
+            "containers": 2,
+        },
+    }
