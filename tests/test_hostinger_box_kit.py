@@ -366,3 +366,36 @@ def test_heartbeat_host_metrics_detect_memory_swap_cpu_steal_and_oom_kills():
             "containers": 2,
         },
     }
+
+    # Non-finite, boolean, negative, out-of-range pct, float oom_kills, and >160-char notes stay Zod- & JSON-safe.
+    dirty_payload = hb.build_heartbeat_payload(
+        system_code="hostinger-hermes-vps",
+        health={"reachable": False, "status": "x" * 240},
+        containers=["c"] * 600,
+        metrics={
+            "mem_used_pct": float("inf"),
+            "swap_used_pct": float("nan"),
+            "cpu_steal_pct": 140.0,
+            "oom_kills": 1500,
+        },
+    )
+    dirty_args = dirty_payload["params"]["arguments"]
+    assert dirty_args["status"] == "degraded"
+    assert len(dirty_args["note"]) <= 160
+    assert dirty_args["metrics"] == {"oom_kills": 1000, "containers": 500}
+    assert json.dumps(dirty_payload, allow_nan=False)
+
+    # Boolean / negative / float oom_kills are filtered out safely.
+    filtered_payload = hb.build_heartbeat_payload(
+        system_code="hostinger-hermes-vps",
+        health=healthy_health,
+        containers=["hlt-main-agent"],
+        metrics={
+            "mem_used_pct": True,
+            "swap_used_pct": -5.0,
+            "cpu_steal_pct": float("-inf"),
+            "oom_kills": 1.5,
+        },
+    )
+    assert filtered_payload["params"]["arguments"]["metrics"] == {"containers": 1}
+    assert json.dumps(filtered_payload, allow_nan=False)

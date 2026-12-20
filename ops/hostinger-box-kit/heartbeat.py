@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
@@ -90,7 +91,7 @@ def parse_cpu_steal_delta_pct(before_raw: str, after_raw: str) -> float | None:
     delta_total = second[1] - first[1]
     if delta_total <= 0 or delta_steal < 0:
         return 0.0
-    return round((delta_steal / delta_total) * 100.0, 2)
+    return min(100.0, round((delta_steal / delta_total) * 100.0, 2))
 
 
 def _parse_iso_timestamp(line: str) -> datetime | None:
@@ -227,24 +228,31 @@ def running_containers() -> list[str]:
         return []
 
 
+def _finite_number(val: Any) -> float | None:
+    if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val):
+        return float(val)
+    return None
+
+
 def resolve_status(
     health: dict[str, Any],
     containers: list[str],
     metrics: dict[str, Any] | None = None,
 ) -> tuple[str, str]:
     if metrics:
-        oom_kills = int(metrics.get("oom_kills") or 0)
-        mem_pct = metrics.get("mem_used_pct")
-        swap_pct = metrics.get("swap_used_pct")
-        steal_pct = metrics.get("cpu_steal_pct")
+        oom_raw = metrics.get("oom_kills")
+        oom_kills = int(oom_raw) if isinstance(oom_raw, int) and not isinstance(oom_raw, bool) and oom_raw >= 0 else 0
+        mem_pct = _finite_number(metrics.get("mem_used_pct"))
+        swap_pct = _finite_number(metrics.get("swap_used_pct"))
+        steal_pct = _finite_number(metrics.get("cpu_steal_pct"))
         if oom_kills > 0:
-            return "degraded", f"host_oom_kills:{oom_kills}"
-        if isinstance(mem_pct, (int, float)) and mem_pct >= MEM_DEGRADED_PCT:
-            return "degraded", f"host_memory_pressure:{mem_pct}%"
-        if isinstance(swap_pct, (int, float)) and swap_pct >= SWAP_DEGRADED_PCT:
-            return "degraded", f"host_swap_thrash:{swap_pct}%"
-        if isinstance(steal_pct, (int, float)) and steal_pct >= CPU_STEAL_DEGRADED_PCT:
-            return "degraded", f"host_cpu_steal:{steal_pct}%"
+            return "degraded", f"host_oom_kills:{min(1000, oom_kills)}"
+        if mem_pct is not None and mem_pct >= MEM_DEGRADED_PCT:
+            return "degraded", f"host_memory_pressure:{min(100.0, mem_pct)}%"
+        if swap_pct is not None and swap_pct >= SWAP_DEGRADED_PCT:
+            return "degraded", f"host_swap_thrash:{min(100.0, swap_pct)}%"
+        if steal_pct is not None and steal_pct >= CPU_STEAL_DEGRADED_PCT:
+            return "degraded", f"host_cpu_steal:{min(100.0, steal_pct)}%"
     if health.get("reachable") and health.get("status") in {"ok", "healthy"}:
         return "healthy", str(health.get("mode") or "health_ok")
     if not health.get("reachable") and any("hermes" in name.lower() for name in containers):
@@ -264,17 +272,20 @@ def build_heartbeat_payload(
         "code": system_code,
         "status": status,
     }
-    if status == "degraded" and reason:
-        arguments["note"] = str(reason)[:160]
+    clean_note = str(reason).strip()[:160] if reason else ""
+    if status == "degraded" and clean_note:
+        arguments["note"] = clean_note
     if metrics:
         compact_metrics: dict[str, int | float] = {}
-        for key in ("mem_used_pct", "swap_used_pct", "cpu_steal_pct", "oom_kills"):
-            val = metrics.get(key)
-            if isinstance(val, (int, float)) and not isinstance(val, bool) and val >= 0:
+        for key in ("mem_used_pct", "swap_used_pct", "cpu_steal_pct"):
+            val = _finite_number(metrics.get(key))
+            if val is not None and 0.0 <= val <= 100.0:
                 compact_metrics[key] = val
-        compact_metrics["containers"] = len(containers)
-        if compact_metrics:
-            arguments["metrics"] = compact_metrics
+        oom_val = metrics.get("oom_kills")
+        if isinstance(oom_val, int) and not isinstance(oom_val, bool) and oom_val >= 0:
+            compact_metrics["oom_kills"] = min(1000, oom_val)
+        compact_metrics["containers"] = min(500, max(0, len(containers)))
+        arguments["metrics"] = compact_metrics
     return {
         "jsonrpc": "2.0",
         "id": 1,
@@ -326,7 +337,7 @@ def send_heartbeat(
 ) -> tuple[bool, int, str]:
     req = urllib.request.Request(
         mcp_url,
-        data=json.dumps(payload).encode("utf-8"),
+        data=json.dumps(payload, allow_nan=False).encode("utf-8"),
         headers={
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json",
