@@ -11,17 +11,172 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 DEFAULT_ENV_FILE = Path("/etc/hlt/heartbeat.env")
 DEFAULT_MCP_URL = "https://katailyst.com/api/mcp"
 DEFAULT_HEALTH_URL = "http://127.0.0.1:8080/health"
+MEM_DEGRADED_PCT = 90.0
+SWAP_DEGRADED_PCT = 35.0
+CPU_STEAL_DEGRADED_PCT = 25.0
+OOM_WINDOW_HOURS = 24
+CPU_SAMPLE_INTERVAL_S = 0.5
+_ISO_TS_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?)")
+
+
+def parse_meminfo(raw: str) -> dict[str, float | None]:
+    """Parse Linux /proc/meminfo into memory and swap usage percentages."""
+    kb: dict[str, int] = {}
+    for line in raw.splitlines():
+        if ":" not in line:
+            continue
+        key, _, rest = line.partition(":")
+        parts = rest.strip().split()
+        if parts and parts[0].isdigit():
+            kb[key.strip()] = int(parts[0])
+    mem_total = kb.get("MemTotal", 0)
+    mem_avail = kb.get("MemAvailable", kb.get("MemFree", 0))
+    swap_total = kb.get("SwapTotal", 0)
+    swap_free = kb.get("SwapFree", 0)
+    mem_used_pct = (
+        round(((mem_total - mem_avail) / mem_total) * 100.0, 1)
+        if mem_total > 0
+        else None
+    )
+    swap_used_pct = (
+        round(((swap_total - swap_free) / swap_total) * 100.0, 1)
+        if swap_total > 0
+        else 0.0
+    )
+    return {"mem_used_pct": mem_used_pct, "swap_used_pct": swap_used_pct}
+
+
+def _parse_proc_stat_cpu(raw: str) -> tuple[int, int] | None:
+    """Return (steal_jiffies, total_jiffies) from the aggregate `cpu ` line in /proc/stat."""
+    for line in raw.splitlines():
+        if line.startswith("cpu "):
+            parts = line.split()[1:]
+            if len(parts) >= 8 and all(p.isdigit() for p in parts):
+                nums = [int(p) for p in parts]
+                return nums[7], sum(nums)
+            break
+    return None
+
+
+def parse_cpu_steal_pct(raw: str) -> float | None:
+    """Compute cumulative CPU steal share from one /proc/stat snapshot."""
+    parsed = _parse_proc_stat_cpu(raw)
+    if parsed is None:
+        return None
+    steal, total = parsed
+    return round((steal / total) * 100.0, 2) if total > 0 else 0.0
+
+
+def parse_cpu_steal_delta_pct(before_raw: str, after_raw: str) -> float | None:
+    """Compute acute CPU steal share across two /proc/stat snapshots."""
+    first = _parse_proc_stat_cpu(before_raw)
+    second = _parse_proc_stat_cpu(after_raw)
+    if first is None or second is None:
+        return None
+    delta_steal = second[0] - first[0]
+    delta_total = second[1] - first[1]
+    if delta_total <= 0 or delta_steal < 0:
+        return 0.0
+    return round((delta_steal / delta_total) * 100.0, 2)
+
+
+def _parse_iso_timestamp(line: str) -> datetime | None:
+    match = _ISO_TS_RE.match(line.strip())
+    if not match:
+        return None
+    token = match.group(1).replace(",", ".").replace(" ", "T")
+    if token.endswith("Z"):
+        token = f"{token[:-1]}+00:00"
+    elif re.search(r"[+-]\d{4}$", token):
+        token = f"{token[:-2]}:{token[-2:]}"
+    try:
+        dt = datetime.fromisoformat(token)
+        return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def count_oom_kills(
+    kernel_log: str,
+    *,
+    now: datetime | None = None,
+    window_hours: int = OOM_WINDOW_HOURS,
+) -> int:
+    """Count definitive kernel OOM-killer events (`Out of memory: Killed process`) within the rolling window."""
+    cutoff = (now or datetime.now(timezone.utc)) - timedelta(hours=window_hours)
+    count = 0
+    for line in kernel_log.splitlines():
+        if "out of memory: killed process" not in line.lower():
+            continue
+        ts = _parse_iso_timestamp(line)
+        if ts is not None and ts < cutoff:
+            continue
+        count += 1
+    return count
+
+
+def _read_recent_kernel_log(window_hours: int = OOM_WINDOW_HOURS) -> str:
+    """Prefer bounded journalctl kernel logs; fall back to ISO-timestamped dmesg."""
+    for cmd in (
+        ["journalctl", "-k", "--since", f"{window_hours} hours ago", "--output=short-iso", "--no-pager"],
+        ["dmesg", "--time-format=iso"],
+    ):
+        try:
+            return subprocess.check_output(
+                cmd,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=5,
+            )
+        except Exception:
+            continue
+    return ""
+
+
+def collect_host_metrics(
+    *,
+    meminfo_path: Path = Path("/proc/meminfo"),
+    stat_path: Path = Path("/proc/stat"),
+    cpu_sample_interval: float = CPU_SAMPLE_INTERVAL_S,
+) -> dict[str, Any]:
+    """Read Linux host RAM, swap, acute CPU steal, and rolling 24h OOM-kill counts (fail-soft off Linux)."""
+    metrics: dict[str, Any] = {
+        "mem_used_pct": None,
+        "swap_used_pct": None,
+        "cpu_steal_pct": None,
+        "oom_kills": 0,
+    }
+    try:
+        if meminfo_path.is_file():
+            metrics.update(parse_meminfo(meminfo_path.read_text(encoding="utf-8", errors="ignore")))
+    except OSError:
+        pass
+    try:
+        if stat_path.is_file():
+            before = stat_path.read_text(encoding="utf-8", errors="ignore")
+            if cpu_sample_interval > 0:
+                time.sleep(cpu_sample_interval)
+                after = stat_path.read_text(encoding="utf-8", errors="ignore")
+                metrics["cpu_steal_pct"] = parse_cpu_steal_delta_pct(before, after)
+            else:
+                metrics["cpu_steal_pct"] = parse_cpu_steal_pct(before)
+    except (OSError, ValueError):
+        pass
+    metrics["oom_kills"] = count_oom_kills(_read_recent_kernel_log(OOM_WINDOW_HOURS))
+    return metrics
 
 
 def load_env_file(path: Path = DEFAULT_ENV_FILE) -> dict[str, str]:
@@ -72,7 +227,24 @@ def running_containers() -> list[str]:
         return []
 
 
-def resolve_status(health: dict[str, Any], containers: list[str]) -> tuple[str, str]:
+def resolve_status(
+    health: dict[str, Any],
+    containers: list[str],
+    metrics: dict[str, Any] | None = None,
+) -> tuple[str, str]:
+    if metrics:
+        oom_kills = int(metrics.get("oom_kills") or 0)
+        mem_pct = metrics.get("mem_used_pct")
+        swap_pct = metrics.get("swap_used_pct")
+        steal_pct = metrics.get("cpu_steal_pct")
+        if oom_kills > 0:
+            return "degraded", f"host_oom_kills:{oom_kills}"
+        if isinstance(mem_pct, (int, float)) and mem_pct >= MEM_DEGRADED_PCT:
+            return "degraded", f"host_memory_pressure:{mem_pct}%"
+        if isinstance(swap_pct, (int, float)) and swap_pct >= SWAP_DEGRADED_PCT:
+            return "degraded", f"host_swap_thrash:{swap_pct}%"
+        if isinstance(steal_pct, (int, float)) and steal_pct >= CPU_STEAL_DEGRADED_PCT:
+            return "degraded", f"host_cpu_steal:{steal_pct}%"
     if health.get("reachable") and health.get("status") in {"ok", "healthy"}:
         return "healthy", str(health.get("mode") or "health_ok")
     if not health.get("reachable") and any("hermes" in name.lower() for name in containers):
@@ -85,8 +257,9 @@ def build_heartbeat_payload(
     system_code: str,
     health: dict[str, Any],
     containers: list[str],
+    metrics: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    status, _reason = resolve_status(health, containers)
+    status, _reason = resolve_status(health, containers, metrics)
     return {
         "jsonrpc": "2.0",
         "id": 1,
@@ -180,8 +353,11 @@ def main() -> int:
     health_url = (env.get("HLT_HEALTH_URL") or DEFAULT_HEALTH_URL).strip()
     health = probe_local_health(health_url)
     containers = running_containers()
-    status, reason = resolve_status(health, containers)
-    payload = build_heartbeat_payload(system_code=code, health=health, containers=containers)
+    metrics = collect_host_metrics()
+    status, reason = resolve_status(health, containers, metrics)
+    payload = build_heartbeat_payload(
+        system_code=code, health=health, containers=containers, metrics=metrics
+    )
 
     out: dict[str, Any] = {
         "code": code,
@@ -189,6 +365,7 @@ def main() -> int:
         "status": status,
         "check": reason,
         "containers": len(containers),
+        "metrics": metrics,
         "mode": "dry_run" if cli_args.dry_run else "send",
     }
     if cli_args.dry_run:
