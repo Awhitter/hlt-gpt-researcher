@@ -11,11 +11,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +27,9 @@ DEFAULT_HEALTH_URL = "http://127.0.0.1:8080/health"
 MEM_DEGRADED_PCT = 90.0
 SWAP_DEGRADED_PCT = 35.0
 CPU_STEAL_DEGRADED_PCT = 25.0
+OOM_WINDOW_HOURS = 24
+CPU_SAMPLE_INTERVAL_S = 0.5
+_ISO_TS_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?)")
 
 
 def parse_meminfo(raw: str) -> dict[str, float | None]:
@@ -54,36 +59,100 @@ def parse_meminfo(raw: str) -> dict[str, float | None]:
     return {"mem_used_pct": mem_used_pct, "swap_used_pct": swap_used_pct}
 
 
-def parse_cpu_steal_pct(raw: str) -> float | None:
-    """Compute cumulative CPU steal share from the first aggregate `cpu ` line in /proc/stat."""
+def _parse_proc_stat_cpu(raw: str) -> tuple[int, int] | None:
+    """Return (steal_jiffies, total_jiffies) from the aggregate `cpu ` line in /proc/stat."""
     for line in raw.splitlines():
         if line.startswith("cpu "):
             parts = line.split()[1:]
-            if len(parts) >= 8 and all(p.isdigit() for p in parts[:8]):
+            if len(parts) >= 8 and all(p.isdigit() for p in parts):
                 nums = [int(p) for p in parts]
-                total = sum(nums)
-                steal = nums[7]
-                return round((steal / total) * 100.0, 2) if total > 0 else 0.0
+                return nums[7], sum(nums)
             break
     return None
 
 
-def count_oom_kills(dmesg_output: str) -> int:
-    """Count kernel OOM killer events present in dmesg output."""
+def parse_cpu_steal_pct(raw: str) -> float | None:
+    """Compute cumulative CPU steal share from one /proc/stat snapshot."""
+    parsed = _parse_proc_stat_cpu(raw)
+    if parsed is None:
+        return None
+    steal, total = parsed
+    return round((steal / total) * 100.0, 2) if total > 0 else 0.0
+
+
+def parse_cpu_steal_delta_pct(before_raw: str, after_raw: str) -> float | None:
+    """Compute acute CPU steal share across two /proc/stat snapshots."""
+    first = _parse_proc_stat_cpu(before_raw)
+    second = _parse_proc_stat_cpu(after_raw)
+    if first is None or second is None:
+        return None
+    delta_steal = second[0] - first[0]
+    delta_total = second[1] - first[1]
+    if delta_total <= 0 or delta_steal < 0:
+        return 0.0
+    return round((delta_steal / delta_total) * 100.0, 2)
+
+
+def _parse_iso_timestamp(line: str) -> datetime | None:
+    match = _ISO_TS_RE.match(line.strip())
+    if not match:
+        return None
+    token = match.group(1).replace(",", ".").replace(" ", "T")
+    if token.endswith("Z"):
+        token = f"{token[:-1]}+00:00"
+    elif re.search(r"[+-]\d{4}$", token):
+        token = f"{token[:-2]}:{token[-2:]}"
+    try:
+        dt = datetime.fromisoformat(token)
+        return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def count_oom_kills(
+    kernel_log: str,
+    *,
+    now: datetime | None = None,
+    window_hours: int = OOM_WINDOW_HOURS,
+) -> int:
+    """Count definitive kernel OOM-killer events (`Out of memory: Killed process`) within the rolling window."""
+    cutoff = (now or datetime.now(timezone.utc)) - timedelta(hours=window_hours)
     count = 0
-    for line in dmesg_output.splitlines():
-        lowered = line.lower()
-        if "out of memory: killed process" in lowered or "oom-kill" in lowered:
-            count += 1
+    for line in kernel_log.splitlines():
+        if "out of memory: killed process" not in line.lower():
+            continue
+        ts = _parse_iso_timestamp(line)
+        if ts is not None and ts < cutoff:
+            continue
+        count += 1
     return count
+
+
+def _read_recent_kernel_log(window_hours: int = OOM_WINDOW_HOURS) -> str:
+    """Prefer bounded journalctl kernel logs; fall back to ISO-timestamped dmesg."""
+    for cmd in (
+        ["journalctl", "-k", "--since", f"{window_hours} hours ago", "--output=short-iso", "--no-pager"],
+        ["dmesg", "--time-format=iso"],
+    ):
+        try:
+            return subprocess.check_output(
+                cmd,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=5,
+            )
+        except Exception:
+            continue
+    return ""
 
 
 def collect_host_metrics(
     *,
     meminfo_path: Path = Path("/proc/meminfo"),
     stat_path: Path = Path("/proc/stat"),
+    cpu_sample_interval: float = CPU_SAMPLE_INTERVAL_S,
 ) -> dict[str, Any]:
-    """Read Linux host RAM, swap, CPU steal, and OOM-kill counts (fail-soft off Linux)."""
+    """Read Linux host RAM, swap, acute CPU steal, and rolling 24h OOM-kill counts (fail-soft off Linux)."""
     metrics: dict[str, Any] = {
         "mem_used_pct": None,
         "swap_used_pct": None,
@@ -97,19 +166,16 @@ def collect_host_metrics(
         pass
     try:
         if stat_path.is_file():
-            metrics["cpu_steal_pct"] = parse_cpu_steal_pct(stat_path.read_text(encoding="utf-8", errors="ignore"))
-    except OSError:
+            before = stat_path.read_text(encoding="utf-8", errors="ignore")
+            if cpu_sample_interval > 0:
+                time.sleep(cpu_sample_interval)
+                after = stat_path.read_text(encoding="utf-8", errors="ignore")
+                metrics["cpu_steal_pct"] = parse_cpu_steal_delta_pct(before, after)
+            else:
+                metrics["cpu_steal_pct"] = parse_cpu_steal_pct(before)
+    except (OSError, ValueError):
         pass
-    try:
-        out = subprocess.check_output(
-            ["dmesg", "--ctime"],
-            stderr=subprocess.DEVNULL,
-            text=True,
-            timeout=5,
-        )
-        metrics["oom_kills"] = count_oom_kills(out)
-    except Exception:
-        metrics["oom_kills"] = 0
+    metrics["oom_kills"] = count_oom_kills(_read_recent_kernel_log(OOM_WINDOW_HOURS))
     return metrics
 
 

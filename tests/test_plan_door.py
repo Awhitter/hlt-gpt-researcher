@@ -1543,3 +1543,19 @@ def test_sticky_prefix_affinity_routes_same_long_prompt_to_same_seat_and_overflo
     assert seen_tokens[0] != sticky_token
     door._release_seat(sticky_id)
     door._release_seat(sticky_id)
+
+    # Rendezvous (HRW) stability: degrading an UNRELATED seat never remaps our sticky prefix seat.
+    unrelated_id = next(sid for sid in ("seat-1", "seat-2", "seat-3", "seat-4") if sid != sticky_id)
+    door._mark_seat_degraded(unrelated_id)
+    seen_tokens.clear()
+    assert door.complete(body_explicit)["choices"][0]["message"]["content"] == "ok"
+    assert seen_tokens == [sticky_token]
+    door.clear_degraded_seats()
+
+    # Lone UTF-16 surrogates in prompt_cache_key never raise UnicodeEncodeError.
+    body_surrogate = {
+        "model": "openai/gpt-6.3-astra",
+        "prompt_cache_key": "briefing:\ud800:safe",
+        "messages": [{"role": "user", "content": "Draft note."}],
+    }
+    assert door.complete(body_surrogate)["choices"][0]["message"]["content"] == "ok"

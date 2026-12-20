@@ -871,9 +871,13 @@ class PlanDoor:
         cap = self.max_inflight_per_seat()
         ordered = eligible
         if affinity_key and len(eligible) > 1:
-            digest = hashlib.sha256(affinity_key.encode("utf-8")).digest()
-            slot = int.from_bytes(digest[:4], "big") % len(eligible)
-            ordered = eligible[slot:] + eligible[:slot]
+            ordered = sorted(
+                eligible,
+                key=lambda item: hashlib.sha256(
+                    f"{affinity_key}\0{item.id}".encode("utf-8", errors="replace")
+                ).digest(),
+                reverse=True,
+            )
         with self._inflight_lock:
             chosen = next(
                 (item for item in ordered if self._inflight_by_seat.get(item.id, 0) < cap),

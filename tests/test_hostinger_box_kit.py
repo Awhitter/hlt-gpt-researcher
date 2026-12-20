@@ -316,6 +316,8 @@ def test_hostinger_box_kit_cgroup_caps_staggered_crons_and_skills_write_approval
 
 
 def test_heartbeat_host_metrics_detect_memory_swap_cpu_steal_and_oom_kills():
+    from datetime import datetime, timezone
+
     hb = _load_module("hostinger_heartbeat_metrics", KIT_DIR / "heartbeat.py")
     parsed = hb.parse_meminfo(
         "MemTotal:       8000000 kB\n"
@@ -325,7 +327,20 @@ def test_heartbeat_host_metrics_detect_memory_swap_cpu_steal_and_oom_kills():
     )
     assert parsed == {"mem_used_pct": 80.0, "swap_used_pct": 50.0}
     assert hb.parse_cpu_steal_pct("cpu  100 0 100 700 0 0 0 100 0 0\n") == 10.0
-    assert hb.count_oom_kills("normal\nOut of memory: Killed process 123 (python)\noom-kill:constraint\n") == 2
+    assert hb.parse_cpu_steal_pct("cpu  100 0 100 700 0 0 0 100 bad 0\n") is None
+    # Acute steal spike caught via delta sampling even when lifetime cumulative steal is ~1%.
+    before = "cpu  10000 0 10000 79000 0 0 0 1000 0 0\n"
+    after = "cpu  10010 0 10010 79000 0 0 0 1080 0 0\n"
+    assert hb.parse_cpu_steal_delta_pct(before, after) == 80.0
+
+    # Counts only definitive "Out of memory: Killed process" lines (no double-count with oom-kill) within 24h.
+    now = datetime(2026, 12, 20, 12, 0, 0, tzinfo=timezone.utc)
+    kernel_log = (
+        "2026-12-18T10:00:00+0000 srv kernel: Out of memory: Killed process 99 (old)\n"
+        "2026-12-20T10:00:00+0000 srv kernel: oom-kill:constraint=CONSTRAINT_MEMCG\n"
+        "2026-12-20T10:00:00+0000 srv kernel: Out of memory: Killed process 123 (python)\n"
+    )
+    assert hb.count_oom_kills(kernel_log, now=now, window_hours=24) == 1
 
     healthy_health = {"reachable": True, "status": "ok", "mode": "missions_gateway"}
     assert hb.resolve_status(healthy_health, ["hlt-main-agent"], {"mem_used_pct": 72.0, "swap_used_pct": 5.0, "cpu_steal_pct": 2.0, "oom_kills": 0})[0] == "healthy"
