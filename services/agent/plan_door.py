@@ -21,6 +21,7 @@ import json
 import logging
 import math
 import os
+import re
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
@@ -78,6 +79,22 @@ MIN_FIRST_TOKEN_TIMEOUT_SECONDS = 0.05
 MAX_FIRST_TOKEN_TIMEOUT_SECONDS = 60.0
 # Short in-memory cooldown for a seat that stalled before headers / first token (not a 1-hour rest).
 STALL_COOLDOWN_SECONDS = 30.0
+# Three seats that all stall on one call point at the call or the provider, not at a fourth seat. Stopping
+# there leaves the caller time for its Gateway and the other seats untouched for everyone else.
+MAX_STALLS_PER_CALL = 3
+# A server fault or an overload is not about one account. Another seat is asked once, and only while the
+# caller still has time for the answer. Nothing has reached the caller yet, so the retry repeats nothing.
+TRANSIENT_STATUSES = frozenset({500, 502, 503, 504, 529})
+TRANSIENT_KINDS = frozenset({
+    "internal_server_error",
+    "overloaded",
+    "overloaded_error",
+    "server_error",
+    "server_is_overloaded",
+    "service_unavailable",
+    "slow_down",
+})
+TRANSIENT_RETRY_WITHIN_SECONDS = 8.0
 # Allowed incoming reasoning effort levels ordered lowest -> highest for model-safe clamping.
 REASONING_EFFORT_ORDER: tuple[str, ...] = (
     "none",
@@ -790,6 +807,8 @@ class PlanDoor:
         self._inflight_by_seat: dict[str, int] = {}
         # In-memory short cooldown per stalled seat id -> monotonic expiry timestamp.
         self._degraded_until: dict[str, float] = {}
+        # Cooling seats being asked by one call while every seat cools (see ``_claim_probe``).
+        self._probing: dict[str, object] = {}
         # Bundled (fetched_at, union_slugs, per_account_slugs) so per-account capability expires with the union.
         self._models_cache: tuple[float, list[str], dict[str, frozenset[str]]] | None = None
         # The last call the door refused or could not serve: its kind, status and when. Never a message body.
@@ -919,6 +938,38 @@ class PlanDoor:
                 self._degraded_until.pop(key, None)
             self._degraded_until[entry_id] = now + self._stall_cooldown_seconds
 
+    def _clear_seat_degraded(self, entry_id: str) -> None:
+        with self._degraded_lock:
+            self._degraded_until.pop(entry_id, None)
+
+    def _claim_probe(self, candidates: list[Any], *, model_slug: str, owner: object) -> Any | None:
+        """When every seat that offers the model is cooling, let one call at a time ask each of them.
+
+        Without this, one slow moment refuses every caller until the cooldown ends. The seat cooling
+        longest goes first, and its first event puts it back for everyone. A seat another call put back
+        since this one looked counts too.
+        """
+        with self._degraded_lock:
+            cooling = []
+            for candidate in candidates:
+                known = self._known_models(candidate.id)
+                if known is not None and model_slug not in known:
+                    continue
+                if candidate.id not in self._probing:
+                    cooling.append((self._degraded_until.get(candidate.id, 0.0), candidate))
+            if not cooling:
+                return None
+            chosen = min(cooling, key=lambda pair: pair[0])[1]
+            self._probing[chosen.id] = owner
+        self._acquire_seat(chosen.id)
+        return chosen
+
+    def _end_probe(self, entry_id: str, owner: object) -> None:
+        """Let the next call ask this seat, unless a newer call already holds it."""
+        with self._degraded_lock:
+            if self._probing.get(entry_id) is owner:
+                del self._probing[entry_id]
+
     def note_failure(self, kind: str, status: int | None) -> None:
         """Remember the last refused or failed call, so Katailyst's Health line can say when the plans last missed."""
         self.last_failure = {
@@ -991,8 +1042,21 @@ class PlanDoor:
         retry_entry: Any = None
         model_refused = False
         skipped_for_model = False
-        stalled = False
+        stalls = 0
         skipped_degraded = False
+        started = self._clock()
+        transient_error: PlanDoorError | None = None
+        owner = object()
+
+        def ask_another_seat(error: PlanDoorError) -> bool:
+            """True once per call, while there is still time, for a fault that is not about this seat."""
+            nonlocal transient_error
+            if transient_error is not None or self._clock() - started > TRANSIENT_RETRY_WITHIN_SECONDS:
+                return False
+            transient_error = error
+            logger.info("plan door: the plan answered %s, asking another account once", error.kind)
+            return True
+
         with self._client_factory() as client:
             while not single_attempt or not tried:
                 entry = None
@@ -1009,6 +1073,8 @@ class PlanDoor:
                     )
                     skipped_for_model = skipped_for_model or iter_skipped_model
                     skipped_degraded = skipped_degraded or iter_skipped_degraded
+                    if entry is None and iter_skipped_degraded and not tried:
+                        entry = self._claim_probe(self._ready_entries(pool), model_slug=model_slug, owner=owner)
                 if entry is None:
                     break
                 tried.add(entry.id)
@@ -1075,7 +1141,12 @@ class PlanDoor:
                                 continue
                             # A refusal not about one account (an edge challenge, a server fault) rests nobody.
                             answer.read()
-                            raise PlanDoorError(502, "plan_error", f"the plan answered {answer.status_code}")
+                            refused = PlanDoorError(502, "plan_error", f"the plan answered {answer.status_code}")
+                            if answer.status_code in TRANSIENT_STATUSES and ask_another_seat(refused):
+                                continue
+                            if answer.status_code == 400:
+                                logger.warning("plan door: the plan refused the request (%s)", _refusal_label(answer))
+                            raise refused
 
                         if self._clock() >= deadline:
                             raise _FirstTokenTimeout()
@@ -1084,6 +1155,8 @@ class PlanDoor:
                             nonlocal saw_first_event
                             saw_first_event = True
                             self._first_token_backend.arm(None)
+                            self._clear_seat_degraded(entry.id)
+                            self._end_probe(entry.id, owner)
 
                         try:
                             finished = collect_response(
@@ -1096,7 +1169,11 @@ class PlanDoor:
                                 private=single_attempt,
                             )
                         except PlanDoorError as error:
-                            if single_attempt or error.status != 429:
+                            if single_attempt:
+                                raise
+                            if error.kind in TRANSIENT_KINDS and ask_another_seat(error):
+                                continue
+                            if error.status != 429:
                                 raise
                             logger.info("plan door: account %s ran out mid-call, trying the next one", len(tried))
                             pool.mark_exhausted_and_rotate(
@@ -1112,19 +1189,26 @@ class PlanDoor:
                             "plan_timeout",
                             "the plan timed out before finishing this call",
                         )
-                    stalled = True
+                    stalls += 1
                     self._mark_seat_degraded(entry.id)
                     logger.warning(
-                        "plan door: account %s stalled before first token (%.1fs), trying the next one",
+                        "plan door: account %s stalled before first token (%.1fs), %s",
                         len(tried),
                         ft_timeout,
+                        "trying the next one" if stalls < MAX_STALLS_PER_CALL else "leaving this call to the Gateway",
                     )
+                    if stalls >= MAX_STALLS_PER_CALL:
+                        break
                     continue
                 finally:
                     self._first_token_backend.arm(None)
                     self._release_seat(entry.id)
+                    self._end_probe(entry.id, owner)
                 return finished
-        if stalled or skipped_degraded:
+        if transient_error is not None:
+            # Never the 429 below: that tells every caller to stop asking the plans for a while.
+            raise transient_error
+        if stalls or skipped_degraded:
             raise PlanDoorError(
                 504,
                 "plan_timeout",
@@ -1344,6 +1428,23 @@ def _account_refusal(answer: httpx.Response) -> bool:
     return isinstance(error, dict) or isinstance(detail, (dict, str))
 
 
+def _refusal_label(answer: httpx.Response) -> str:
+    """Why the plan refused a request, in its own codes. Never its message, which can quote the prompt."""
+    body = _error_body(answer)
+    error = body.get("error") if isinstance(body, dict) else None
+    fields = error if isinstance(error, dict) else {}
+    detail = body.get("detail") if isinstance(body, dict) else None
+    named = re.match(r"Unsupported parameter: '?([A-Za-z0-9_.]{1,60})", detail) if isinstance(detail, str) else None
+    parts = [
+        f"{name}={value}"
+        for name in ("type", "code", "param")
+        if isinstance(value := fields.get(name), str) and re.fullmatch(r"[A-Za-z0-9_.\[\]-]{1,80}", value)
+    ]
+    if named:
+        parts.append(f"unsupported={named.group(1)}")
+    return ", ".join(parts) or "no code given"
+
+
 def _error_context(answer: httpx.Response) -> dict[str, Any]:
     """What Hermes' pool needs to rest an account until its plan resets, not for a flat hour."""
     body = _error_body(answer)
@@ -1501,7 +1602,8 @@ def install(
         try:
             result = await anyio.to_thread.run_sync(runner, body, limiter=worker_lane)
         except PlanDoorError as error:
-            logger.info("plan door: %s (%s) after %.1fs: %s", error.kind, error.status, time.monotonic() - started, error.message)
+            detail = "the plan's own message is left out" if error.quotes_provider else error.message
+            logger.info("plan door: %s (%s) after %.1fs: %s", error.kind, error.status, time.monotonic() - started, detail)
             door.note_failure(error.kind, error.status)
             return refusal(error)
         except httpx.HTTPError as error:
