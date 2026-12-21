@@ -94,7 +94,7 @@ TRANSIENT_KINDS = frozenset({
     "service_unavailable",
     "slow_down",
 })
-TRANSIENT_RETRY_WITHIN_SECONDS = 15.0
+TRANSIENT_RETRY_WITHIN_SECONDS = 8.0
 # Allowed incoming reasoning effort levels ordered lowest -> highest for model-safe clamping.
 REASONING_EFFORT_ORDER: tuple[str, ...] = (
     "none",
@@ -808,7 +808,7 @@ class PlanDoor:
         # In-memory short cooldown per stalled seat id -> monotonic expiry timestamp.
         self._degraded_until: dict[str, float] = {}
         # Cooling seats being asked by one call while every seat cools (see ``_claim_probe``).
-        self._probing: set[str] = set()
+        self._probing: dict[str, object] = {}
         # Bundled (fetched_at, union_slugs, per_account_slugs) so per-account capability expires with the union.
         self._models_cache: tuple[float, list[str], dict[str, frozenset[str]]] | None = None
         # The last call the door refused or could not serve: its kind, status and when. Never a message body.
@@ -942,11 +942,12 @@ class PlanDoor:
         with self._degraded_lock:
             self._degraded_until.pop(entry_id, None)
 
-    def _claim_probe(self, candidates: list[Any], *, model_slug: str) -> Any | None:
+    def _claim_probe(self, candidates: list[Any], *, model_slug: str, owner: object) -> Any | None:
         """When every seat that offers the model is cooling, let one call at a time ask each of them.
 
         Without this, one slow moment refuses every caller until the cooldown ends. The seat cooling
-        longest goes first, and its first event puts it back for everyone.
+        longest goes first, and its first event puts it back for everyone. A seat another call put back
+        since this one looked counts too.
         """
         with self._degraded_lock:
             cooling = []
@@ -954,19 +955,20 @@ class PlanDoor:
                 known = self._known_models(candidate.id)
                 if known is not None and model_slug not in known:
                     continue
-                until = self._degraded_until.get(candidate.id)
-                if until is not None and candidate.id not in self._probing:
-                    cooling.append((until, candidate))
+                if candidate.id not in self._probing:
+                    cooling.append((self._degraded_until.get(candidate.id, 0.0), candidate))
             if not cooling:
                 return None
             chosen = min(cooling, key=lambda pair: pair[0])[1]
-            self._probing.add(chosen.id)
+            self._probing[chosen.id] = owner
         self._acquire_seat(chosen.id)
         return chosen
 
-    def _end_probe(self, entry_id: str) -> None:
+    def _end_probe(self, entry_id: str, owner: object) -> None:
+        """Let the next call ask this seat, unless a newer call already holds it."""
         with self._degraded_lock:
-            self._probing.discard(entry_id)
+            if self._probing.get(entry_id) is owner:
+                del self._probing[entry_id]
 
     def note_failure(self, kind: str, status: int | None) -> None:
         """Remember the last refused or failed call, so Katailyst's Health line can say when the plans last missed."""
@@ -1044,6 +1046,7 @@ class PlanDoor:
         skipped_degraded = False
         started = self._clock()
         transient_error: PlanDoorError | None = None
+        owner = object()
 
         def ask_another_seat(error: PlanDoorError) -> bool:
             """True once per call, while there is still time, for a fault that is not about this seat."""
@@ -1057,7 +1060,6 @@ class PlanDoor:
         with self._client_factory() as client:
             while not single_attempt or not tried:
                 entry = None
-                probing = False
                 if retry_entry is not None:
                     entry = retry_entry
                     retry_entry = None
@@ -1072,8 +1074,7 @@ class PlanDoor:
                     skipped_for_model = skipped_for_model or iter_skipped_model
                     skipped_degraded = skipped_degraded or iter_skipped_degraded
                     if entry is None and iter_skipped_degraded and not tried:
-                        entry = self._claim_probe(self._ready_entries(pool), model_slug=model_slug)
-                        probing = entry is not None
+                        entry = self._claim_probe(self._ready_entries(pool), model_slug=model_slug, owner=owner)
                 if entry is None:
                     break
                 tried.add(entry.id)
@@ -1155,6 +1156,7 @@ class PlanDoor:
                             saw_first_event = True
                             self._first_token_backend.arm(None)
                             self._clear_seat_degraded(entry.id)
+                            self._end_probe(entry.id, owner)
 
                         try:
                             finished = collect_response(
@@ -1201,8 +1203,7 @@ class PlanDoor:
                 finally:
                     self._first_token_backend.arm(None)
                     self._release_seat(entry.id)
-                    if probing:
-                        self._end_probe(entry.id)
+                    self._end_probe(entry.id, owner)
                 return finished
         if transient_error is not None:
             # Never the 429 below: that tells every caller to stop asking the plans for a while.
@@ -1433,7 +1434,7 @@ def _refusal_label(answer: httpx.Response) -> str:
     error = body.get("error") if isinstance(body, dict) else None
     fields = error if isinstance(error, dict) else {}
     detail = body.get("detail") if isinstance(body, dict) else None
-    named = re.match(r"Unsupported (?:parameter|value): '?([A-Za-z0-9_.]{1,60})", detail) if isinstance(detail, str) else None
+    named = re.match(r"Unsupported parameter: '?([A-Za-z0-9_.]{1,60})", detail) if isinstance(detail, str) else None
     parts = [
         f"{name}={value}"
         for name in ("type", "code", "param")
@@ -1601,7 +1602,8 @@ def install(
         try:
             result = await anyio.to_thread.run_sync(runner, body, limiter=worker_lane)
         except PlanDoorError as error:
-            logger.info("plan door: %s (%s) after %.1fs: %s", error.kind, error.status, time.monotonic() - started, error.message)
+            detail = "the plan's own message is left out" if error.quotes_provider else error.message
+            logger.info("plan door: %s (%s) after %.1fs: %s", error.kind, error.status, time.monotonic() - started, detail)
             door.note_failure(error.kind, error.status)
             return refusal(error)
         except httpx.HTTPError as error:

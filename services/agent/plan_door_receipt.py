@@ -11,8 +11,10 @@ from typing import Any
 class PlanDoorError(Exception):
     """A call the door cannot serve. ``status`` is what Katailyst sees; any of them means use the Gateway."""
 
-    def __init__(self, status: int, kind: str, message: str):
+    def __init__(self, status: int, kind: str, message: str, *, quotes_provider: bool = False):
         super().__init__(message)
+        # The message is the provider's own words, which can repeat the prompt: answer with it, never log it.
+        self.quotes_provider = quotes_provider
         self.status = status
         self.kind = kind
         self.message = message
@@ -55,7 +57,9 @@ def collect_response(events: Iterator[dict[str, Any]], *, private: bool = False)
             if private:
                 raise private_failure(status)
             reason = str(error.get("message") or "").strip()[:200]
-            raise PlanDoorError(status, code, reason or "the plan did not finish this call")
+            raise PlanDoorError(
+                status, code, reason or "the plan did not finish this call", quotes_provider=bool(reason),
+            )
     if final is None:
         raise PlanDoorError(502, "plan_incomplete", "the plan's answer ended early")
     if not items and isinstance(final.get("output"), list):

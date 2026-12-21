@@ -1704,3 +1704,83 @@ def test_a_refused_request_logs_the_plans_code_and_never_its_message(caplog):
         make_door(FakePool(["a", "b"]), lambda _r: httpx.Response(400, json=refusal)).complete(BODY)
     assert "code=invalid_json_schema, param=text.format.schema" in caplog.text
     assert "private words" not in caplog.text
+
+
+def test_a_probe_that_stalls_lets_the_next_call_ask_again():
+    now = [0.0]
+    pool = FakePool(["only"])
+    stalling = [True]
+
+    def answer(_request: httpx.Request):
+        if stalling[0]:
+            raise httpx.ReadTimeout("stalled")
+        return httpx.Response(200, text=finished("ok"))
+
+    door = _clocked_door(pool, answer, now)
+    for _ in range(3):  # the first call cools the seat, the next two ask it while it cools
+        with pytest.raises(PlanDoorError):
+            door.complete(BODY)
+    stalling[0] = False
+    assert door.complete(BODY)["choices"][0]["message"]["content"] == "ok"
+
+
+def test_a_probe_asks_only_a_seat_that_offers_the_model_and_the_longest_cooling_first():
+    now = [0.0]
+    pool = FakePool(["plus", "pro-a", "pro-b"])
+    stalling = [True]
+    seen: list[str] = []
+
+    def answer(request: httpx.Request):
+        auth = request.headers["Authorization"].removeprefix("Bearer token-")
+        if request.method == "GET":
+            return httpx.Response(200, json={"models": [{"slug": "gpt-6-luna" if auth == "plus" else "gpt-6.3-astra"}]})
+        seen.append(auth)
+        if stalling[0]:
+            now[0] += 5.0
+            raise httpx.ReadTimeout("stalled")
+        return httpx.Response(200, text=finished("ok"))
+
+    door = _clocked_door(pool, answer, now)
+    door.models()
+    for model in ("openai/gpt-6-luna", "openai/gpt-6.3-astra"):
+        with pytest.raises(PlanDoorError):
+            door.complete({**BODY, "model": model})
+    assert seen == ["plus", "pro-a", "pro-b"]
+    seen.clear()
+    stalling[0] = False
+    door.complete({**BODY, "model": "openai/gpt-6.3-astra"})
+    assert seen == ["pro-a"]
+
+
+def test_a_seat_put_back_while_another_call_was_looking_is_used():
+    now = [0.0]
+    pool = FakePool(["only"])
+    stalling = [True]
+
+    def answer(_request: httpx.Request):
+        if stalling[0]:
+            raise httpx.ReadTimeout("stalled")
+        return httpx.Response(200, text=finished("ok"))
+
+    door = _clocked_door(pool, answer, now)
+    with pytest.raises(PlanDoorError):
+        door.complete(BODY)
+    stalling[0] = False
+    claim = door._claim_probe
+
+    def recovered_meanwhile(candidates, **kwargs):
+        door._clear_seat_degraded("only")
+        return claim(candidates, **kwargs)
+
+    door._claim_probe = recovered_meanwhile
+    assert door.complete(BODY)["choices"][0]["message"]["content"] == "ok"
+
+
+def test_the_providers_own_message_reaches_the_caller_and_never_the_log(monkeypatch, caplog):
+    failed = {"type": "response.failed", "response": {"error": {"code": "odd_failure", "message": "private words"}}}
+    door = _clocked_door(FakePool(["only"]), lambda _r: httpx.Response(200, text=sse(failed)), [0.0])
+    with caplog.at_level("INFO", logger="plan_door"):
+        answer = _app(door, monkeypatch).post(
+            "/plan/v1/chat/completions", json=BODY, headers={"Authorization": "Bearer door-secret"})
+    assert answer.json()["error"]["message"] == "private words"
+    assert "odd_failure" in caplog.text and "private words" not in caplog.text
