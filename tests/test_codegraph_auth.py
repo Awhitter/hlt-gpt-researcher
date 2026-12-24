@@ -2195,6 +2195,24 @@ def test_search_puts_the_file_where_the_words_meet_first(tmp_path, monkeypatch):
     assert "error" not in payload
 
 
+def test_a_page_on_one_line_does_not_outrank_the_code(tmp_path, monkeypatch):
+    page = f"locker {'x ' * 2000} renewal {'x ' * 2000} certificate"
+    _search_repo(
+        tmp_path,
+        monkeypatch,
+        {
+            "design/mocks/review.html": f"{page}\n",
+            "lib/a-prompt.ts": f"export const prompt = '{page}';\n",
+            "lib/z-renewals.ts": "// her locker shows each certificate\n// and its renewal date\n",
+        },
+    )
+
+    payload = json.loads(server.search_source("certificate renewal locker", "katailyst2"))
+
+    paths = list(dict.fromkeys(match["path"] for match in payload["matches"]))
+    assert paths == ["lib/z-renewals.ts", "lib/a-prompt.ts", "design/mocks/review.html"]
+
+
 def test_search_keeps_gits_line_numbers(tmp_path, monkeypatch):
     _search_repo(tmp_path, monkeypatch, {"lib/page.ts": "one\x0ctwo\r\nthree\u2028four\nthe locker\n"})
 
