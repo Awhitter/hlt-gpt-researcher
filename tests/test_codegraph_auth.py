@@ -2153,3 +2153,154 @@ def test_sentry_checkin_is_not_emitted_when_reindex_lock_is_held(tmp_path):
         )
     assert result.returncode == 0
     assert not sentry_log.exists()
+
+
+def _search_repo(tmp_path, monkeypatch, files: dict[str, str]) -> None:
+    repo = tmp_path / "katailyst2"
+    for name, text in files.items():
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="")
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-qm", "fixture"],
+        check=True,
+    )
+    monkeypatch.setattr(server, "REPOS_DIR", str(tmp_path))
+    monkeypatch.setattr(server, "REPO_GITHUB", {"katailyst2": "Awhitter/katailyst2"})
+    monkeypatch.setattr(server, "_repo_readiness", lambda _repo: {"status": "ready", "indexedAt": "2026-12-24T00:00:00Z"})
+
+
+def test_search_puts_the_file_where_the_words_meet_first(tmp_path, monkeypatch):
+    filler = "const other = 1;\n" * 200
+    _search_repo(
+        tmp_path,
+        monkeypatch,
+        {
+            "lib/a-long-file.ts": f"// locker\n{filler}// renewal\n{filler}// certificate\n",
+            "lib/map.generated.ts": "export const map = 'locker renewal certificate';\n",
+            "lib/z-renewals.ts": f"{filler}// her locker shows each certificate\n// and its renewal date\n",
+            "tests/z-renewals.test.ts": "it('shows each certificate and renewal in her locker', () => {});\n",
+        },
+    )
+
+    payload = json.loads(server.search_source("certificate renewal locker", "katailyst2"))
+
+    paths = list(dict.fromkeys(match["path"] for match in payload["matches"]))
+    assert paths[:2] == ["lib/z-renewals.ts", "tests/z-renewals.test.ts"]
+    assert paths[-1] == "lib/map.generated.ts"
+    assert [match["line"] for match in payload["matches"][:2]] == [201, 202]
+    assert payload["matches"][0]["fileTerms"] == ["certificate", "renewal", "locker"]
+    assert "error" not in payload
+
+
+def test_search_keeps_gits_line_numbers(tmp_path, monkeypatch):
+    _search_repo(tmp_path, monkeypatch, {"lib/page.ts": "one\x0ctwo\r\nthree\u2028four\nthe locker\n"})
+
+    payload = json.loads(server.search_source("locker", "katailyst2"))
+
+    assert [(match["line"], match["text"]) for match in payload["matches"]] == [(3, "the locker")]
+
+
+def test_a_search_that_does_not_finish_says_so(tmp_path, monkeypatch):
+    """It used to answer with an empty list, which agents read as "we never built this"."""
+    _search_repo(tmp_path, monkeypatch, {"lib/page.ts": "the locker\n"})
+    real_run = subprocess.run
+
+    def slow_grep(args, **kwargs):
+        if "grep" in args:
+            raise subprocess.TimeoutExpired(args, 1)
+        return real_run(args, **kwargs)
+
+    monkeypatch.setattr(server.subprocess, "run", slow_grep)
+    payload = json.loads(server.search_source("locker", "katailyst2"))
+
+    assert payload["matches"] == []
+    assert payload["unfinished"] == ["Awhitter/katailyst2"]
+    assert "didn't finish" in payload["error"]
+
+
+def test_a_search_during_the_daily_refresh_reads_the_commit_it_names(tmp_path, monkeypatch):
+    _search_repo(tmp_path, monkeypatch, {"lib/page.ts": "the locker\n"})
+    repo = tmp_path / "katailyst2"
+    (repo / ".git" / "index.lock").touch()
+    (repo / "lib" / "page.ts").write_text("the refresh has rewritten this file\n", encoding="utf-8")
+
+    payload = json.loads(server.search_source("locker", "katailyst2"))
+
+    assert [(match["path"], match["text"]) for match in payload["matches"]] == [("lib/page.ts", "the locker")]
+
+
+@pytest.mark.parametrize("output", [b"", b"0123 missing\n", b"0123 blob 11\nthe lo"])
+def test_files_git_could_not_read_leave_the_search_unfinished(tmp_path, monkeypatch, output):
+    _search_repo(tmp_path, monkeypatch, {"lib/page.ts": "the locker\n"})
+    real_run = subprocess.run
+
+    def broken_batch(args, **kwargs):
+        if "cat-file" in args:
+            return subprocess.CompletedProcess(args, 0 if output else 128, stdout=output)
+        return real_run(args, **kwargs)
+
+    monkeypatch.setattr(server.subprocess, "run", broken_batch)
+
+    assert json.loads(server.search_source("locker", "katailyst2"))["unfinished"] == ["Awhitter/katailyst2"]
+
+
+def test_a_slow_read_does_not_call_the_file_missing(tmp_path, monkeypatch):
+    _search_repo(tmp_path, monkeypatch, {"lib/page.ts": "the locker\n"})
+    real_run = subprocess.run
+
+    def slow_show(args, **kwargs):
+        if "show" in args:
+            raise subprocess.TimeoutExpired(args, 1)
+        return real_run(args, **kwargs)
+
+    monkeypatch.setattr(server.subprocess, "run", slow_show)
+
+    assert "too long" in json.loads(server.read_source("katailyst2", "lib/page.ts"))["error"]
+
+
+def test_a_missing_clone_is_not_an_empty_answer(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "REPOS_DIR", str(tmp_path))
+    monkeypatch.setattr(server, "REPO_GITHUB", {"katailyst2": "Awhitter/katailyst2"})
+
+    assert json.loads(server.search_source("locker", "katailyst2"))["unfinished"] == ["Awhitter/katailyst2"]
+
+
+def test_searches_leave_the_server_free_to_answer(tmp_path, monkeypatch):
+    """Render restarts a service whose /health stops answering while others search."""
+    _search_repo(tmp_path, monkeypatch, {"lib/page.ts": "the locker\n"})
+    working = 0
+    most_at_once = 0
+
+    def slow_search(*_args):
+        nonlocal working, most_at_once
+        working += 1
+        most_at_once = max(most_at_once, working)
+        time.sleep(0.2)
+        working -= 1
+        return [], 0
+
+    monkeypatch.setattr(server, "_search_repository", slow_search)
+    monkeypatch.setattr(server, "_limiters", {})
+
+    async def six_searches_and_health() -> list[float]:
+        searches = [
+            asyncio.create_task(server.mcp.call_tool("search_source", {"query_text": "locker", "repo": "katailyst2"}))
+            for _ in range(6)
+        ]
+        waits = []
+        while not all(search.done() for search in searches):
+            asked = time.monotonic()
+            await server.health_check(None)
+            await asyncio.sleep(0.01)
+            waits.append(time.monotonic() - asked)
+        await asyncio.gather(*searches)
+        return waits
+
+    waits = asyncio.run(six_searches_and_health())
+
+    assert len(waits) > 10
+    assert max(waits) < 0.2
+    assert most_at_once == 2
