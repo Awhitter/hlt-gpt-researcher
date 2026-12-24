@@ -358,6 +358,10 @@ def _source_kind(path: str) -> tuple[str, int]:
         return "test", 2
     if ".generated." in lowered or lowered.endswith((".lock", "-lock.json", "-lock.yaml", "_snapshot.json")):
         return "generated", 1
+    if lowered.startswith("design/"):
+        return "documentation", 1
+    if lowered.endswith((".json", ".jsonl", ".csv", ".tsv", ".html", ".svg", ".txt", ".snap")):
+        return "data", 1
     if lowered.startswith(("docs/campaigns/", "changelog/")) or lowered in {
         "changelog.md",
         "docs/decisions.md",
@@ -403,11 +407,13 @@ _KIND_WEIGHT = {
     "test": 0.9,
     "operational_receipt": 0.9,
     "documentation": 0.7,
+    "data": 0.6,
     "generated": 0.2,
     "planning": 0.2,
 }
 _LINES_PER_FILE = 2
 _SPOT_LINES = 40
+_LONG_LINE = 1500
 
 
 def _settled_head(repo_path: str) -> str | None:
@@ -499,6 +505,10 @@ def _best_spot(lines: list[str], worth: dict[str, float]) -> tuple[float, list[i
     for number, line in enumerate(lines, start=1):
         lowered = line.lower()
         here = {term for term in worth if term in lowered}
+        if here and len(line) > _LONG_LINE:
+            # A whole page on one line isn't one spot; count what its excerpt shows.
+            shown = _source_excerpt(line, list(here)).lower()
+            here = {term for term in here if term in shown}
         if here:
             held.append((number, here))
     best, best_span = 0.0, (0, 0)
