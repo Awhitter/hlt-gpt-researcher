@@ -142,18 +142,18 @@ def _run_gitnexus(args: list[str], timeout: int = 120) -> str:
     return stdout or stderr or "{}"
 
 
-class GitTooSlow(Exception):
-    """git didn't finish in time, which says nothing about whether something exists."""
+class GitUnfinished(Exception):
+    """git ran out of time or failed, which says nothing about whether something exists."""
 
 
 def _git(repo_path: str, *args: str) -> str | None:
     try:
-        return _git_or_slow(repo_path, *args)
-    except GitTooSlow:
+        return _git_or_unfinished(repo_path, *args)
+    except GitUnfinished:
         return None
 
 
-def _git_or_slow(repo_path: str, *args: str) -> str | None:
+def _git_or_unfinished(repo_path: str, *args: str) -> str | None:
     """Like `_git`, but a run that takes too long raises instead of reading as "not there"."""
     try:
         completed = subprocess.run(
@@ -166,7 +166,7 @@ def _git_or_slow(repo_path: str, *args: str) -> str | None:
             check=False,
         )
     except subprocess.TimeoutExpired as slow:
-        raise GitTooSlow from slow
+        raise GitUnfinished from slow
     except OSError:
         return None
     return completed.stdout.strip() if completed.returncode == 0 else None
@@ -410,17 +410,37 @@ _LINES_PER_FILE = 2
 _SPOT_LINES = 40
 
 
-def _files_holding(repo_path: str, term: str, deadline: float) -> set[str]:
-    """The tracked files that hold a word.
+def _settled_head(repo_path: str) -> str | None:
+    """The commit the checked-out files belong to, or None while a refresh rewrites them."""
+    if os.path.exists(os.path.join(repo_path, ".git", "index.lock")):
+        return None
+    return _git(repo_path, "rev-parse", "HEAD")
 
-    One word at a time over the checked-out files: git finds a single word in the
-    Vault's 14,700 files in 0.15 seconds, and seven words together in 5 to 15.
+
+def _files_by_term(repo_path: str, sha: str, terms: list[str], deadline: float) -> dict[str, set[str]]:
+    """For each word, the files that hold it at `sha`.
+
+    The checked-out files are three times faster to read than the commit, and they
+    are the commit unless the daily refresh is moving them. Then the commit is read.
+    """
+    if _settled_head(repo_path) == sha:
+        found = {term: _files_holding(repo_path, term, deadline) for term in terms}
+        if _settled_head(repo_path) == sha:
+            return found
+    return {term: _files_holding(repo_path, term, deadline, sha) for term in terms}
+
+
+def _files_holding(repo_path: str, term: str, deadline: float, sha: str | None = None) -> set[str]:
+    """The tracked files that hold a word, as checked out or at `sha`.
+
+    One word at a time: git finds a single word in the Vault's 14,700 files in 0.15
+    seconds, and seven words together in 5 to 15.
     """
     excluded = [f":(exclude,top){prefix}" for prefix in _SOURCE_EXCLUDED_PREFIXES if prefix != "."]
     try:
         completed = subprocess.run(  # noqa: S603 - fixed program, no shell
             [
-                "git", "-C", repo_path, "grep", "-l", "-z", "-I", "-i", "-F", "-e", term, "--",
+                "git", "-C", repo_path, "grep", "-l", "-z", "-I", "-i", "-F", "-e", term, *([sha] if sha else []), "--",
                 ".", *excluded, ":(exclude,top,glob).*", ":(exclude,top,glob).*/**",
             ],
             capture_output=True,
@@ -429,12 +449,15 @@ def _files_holding(repo_path: str, term: str, deadline: float) -> set[str]:
             check=False,
         )
     except subprocess.TimeoutExpired as slow:
-        raise GitTooSlow from slow
+        raise GitUnfinished from slow
     except OSError as gone:
-        raise GitTooSlow from gone
+        raise GitUnfinished from gone
     if completed.returncode not in (0, 1):  # 1 is git's "nothing matched"
-        raise GitTooSlow
-    return {path for path in completed.stdout.decode("utf-8", errors="replace").split("\0") if path}
+        raise GitUnfinished
+    named = f"{sha}:" if sha else ""
+    return {
+        path.removeprefix(named) for path in completed.stdout.decode("utf-8", errors="replace").split("\0") if path
+    }
 
 
 def _line_texts(repo_path: str, sha: str, paths: list[str], deadline: float) -> dict[str, list[str]]:
@@ -451,18 +474,19 @@ def _line_texts(repo_path: str, sha: str, paths: list[str], deadline: float) -> 
             check=False,
         )
     except subprocess.TimeoutExpired as slow:
-        raise GitTooSlow from slow
+        raise GitUnfinished from slow
     except OSError as gone:
-        raise GitTooSlow from gone
+        raise GitUnfinished from gone
+    if completed.returncode != 0:
+        raise GitUnfinished
     texts: dict[str, list[str]] = {}
     rest, at = completed.stdout, 0
     for path in paths:
         end = rest.find(b"\n", at)
-        header = rest[at:end]
+        size = rest[at:end].rsplit(b" ", 1)[-1] if end >= 0 else b""
+        if not size.isdigit() or end + 1 + int(size) >= len(rest):  # "missing", or cut short
+            raise GitUnfinished
         at = end + 1
-        size = header.rsplit(b" ", 1)[-1]
-        if header.endswith(b" missing") or not size.isdigit():
-            continue
         # git counts lines by "\n" alone, so split the same way to keep its numbers.
         texts[path] = rest[at : at + int(size)].decode("utf-8", errors="replace").split("\n")
         at += int(size) + 1
@@ -499,8 +523,8 @@ def _search_repository(
     """The best lines of one repository's best files, and how many files hold any term."""
     repo_path = os.path.join(REPOS_DIR, repo_key)
     held: dict[str, set[str]] = {}
-    for term in terms:
-        for path in _files_holding(repo_path, term, deadline):
+    for term, paths in _files_by_term(repo_path, sha, terms, deadline).items():
+        for path in paths:
             held.setdefault(path, set()).add(term)
     for path, words in held.items():
         words.update(term for term in terms if term in path.lower())
@@ -516,7 +540,7 @@ def _search_repository(
     texts = _line_texts(repo_path, sha, likely, deadline)
     ranked = []
     for path in likely:
-        together, numbers = _best_spot(texts.get(path, []), {term: worth[term] for term in held[path]})
+        together, numbers = _best_spot(texts[path], {term: worth[term] for term in held[path]})
         # A long file holds many words by chance; count most what stands together.
         value = together * _KIND_WEIGHT[_source_kind(path)[0]] + file_worth(path) / 3
         ranked.append((value, path, numbers))
@@ -581,7 +605,7 @@ def search_source(query_text: str, repo: str | None = None, limit: int = 20) -> 
         )
         try:
             repo_matches, repo_files = _search_repository(repo_key, sha, terms, requested_limit, deadline)
-        except GitTooSlow:
+        except GitUnfinished:
             unfinished.append(REPO_GITHUB[repo_key])
             continue
         matches.extend(repo_matches)
@@ -631,8 +655,8 @@ def read_source(
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         return json.dumps({"error": "Repository HEAD is unavailable."})
     try:
-        content = _git_or_slow(repo_path, "show", f"{sha}:{relative}")
-    except GitTooSlow:
+        content = _git_or_unfinished(repo_path, "show", f"{sha}:{relative}")
+    except GitUnfinished:
         return json.dumps({"error": "Reading this file took too long. That doesn't mean it is missing; try again."})
     if content is None:
         return json.dumps({"error": "Source file does not exist at the indexed commit."})

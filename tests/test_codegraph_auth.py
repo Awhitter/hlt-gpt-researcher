@@ -2221,6 +2221,32 @@ def test_a_search_that_does_not_finish_says_so(tmp_path, monkeypatch):
     assert "didn't finish" in payload["error"]
 
 
+def test_a_search_during_the_daily_refresh_reads_the_commit_it_names(tmp_path, monkeypatch):
+    _search_repo(tmp_path, monkeypatch, {"lib/page.ts": "the locker\n"})
+    repo = tmp_path / "katailyst2"
+    (repo / ".git" / "index.lock").touch()
+    (repo / "lib" / "page.ts").write_text("the refresh has rewritten this file\n", encoding="utf-8")
+
+    payload = json.loads(server.search_source("locker", "katailyst2"))
+
+    assert [(match["path"], match["text"]) for match in payload["matches"]] == [("lib/page.ts", "the locker")]
+
+
+@pytest.mark.parametrize("output", [b"", b"0123 missing\n", b"0123 blob 11\nthe lo"])
+def test_files_git_could_not_read_leave_the_search_unfinished(tmp_path, monkeypatch, output):
+    _search_repo(tmp_path, monkeypatch, {"lib/page.ts": "the locker\n"})
+    real_run = subprocess.run
+
+    def broken_batch(args, **kwargs):
+        if "cat-file" in args:
+            return subprocess.CompletedProcess(args, 0 if output else 128, stdout=output)
+        return real_run(args, **kwargs)
+
+    monkeypatch.setattr(server.subprocess, "run", broken_batch)
+
+    assert json.loads(server.search_source("locker", "katailyst2"))["unfinished"] == ["Awhitter/katailyst2"]
+
+
 def test_a_slow_read_does_not_call_the_file_missing(tmp_path, monkeypatch):
     _search_repo(tmp_path, monkeypatch, {"lib/page.ts": "the locker\n"})
     real_run = subprocess.run
