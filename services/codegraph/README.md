@@ -46,6 +46,13 @@ matches with `read_source`, and cite the returned immutable URL. The structural
 tools explain relationships but are not a substitute for reading the current
 file before making a behavior claim.
 
+A search looks for each word on its own, then puts first the files where the most of
+them stand close together, rare words before common ones. `fileTerms` says which words a
+file holds. A search that runs out of time (`CODEGRAPH_SEARCH_SECONDS`, default `40`) or
+can't read a clone answers with `error` and names the repository under `unfinished`: that
+never means something isn't there. Tools run beside the event loop, two source calls and
+one graph call at a time, so `/health` keeps answering while agents search.
+
 ## Endpoints
 
 | Path | Auth | Returns |

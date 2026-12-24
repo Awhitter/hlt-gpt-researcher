@@ -6,18 +6,22 @@ structural graph stays the source of truth without embedding GitNexus.
 """
 from __future__ import annotations
 
+import functools
 import hmac
 import json
 import logging
+import math
 import os
 import re
 import shutil
 import subprocess
+import time
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
+import anyio
 import uvicorn
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
@@ -58,6 +62,11 @@ _REPO_ALIASES = {
 # MCP door (tool:hlt-codegraph-mcp) run them on its read lane without an approval.
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 INDEX_STALE_HOURS = int(os.getenv("CODEGRAPH_STALE_HOURS", "36"))
+# How long one search may work before it says it didn't finish. Callers hang up at about a minute.
+SEARCH_SECONDS = int(os.getenv("CODEGRAPH_SEARCH_SECONDS", "40"))
+# How many calls of each kind work at once; the rest wait their turn. The plan has
+# one CPU, and a graph call starts a Node process.
+_AT_ONCE = {"source": 2, "graph": 1}
 
 
 def _allowed_hosts() -> list[str]:
@@ -133,17 +142,32 @@ def _run_gitnexus(args: list[str], timeout: int = 120) -> str:
     return stdout or stderr or "{}"
 
 
+class GitTooSlow(Exception):
+    """git didn't finish in time, which says nothing about whether something exists."""
+
+
 def _git(repo_path: str, *args: str) -> str | None:
+    try:
+        return _git_or_slow(repo_path, *args)
+    except GitTooSlow:
+        return None
+
+
+def _git_or_slow(repo_path: str, *args: str) -> str | None:
+    """Like `_git`, but a run that takes too long raises instead of reading as "not there"."""
     try:
         completed = subprocess.run(
             ["git", "-C", repo_path, *args],
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=15,
             env=_safe_child_env(),
             check=False,
         )
-    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+    except subprocess.TimeoutExpired as slow:
+        raise GitTooSlow from slow
+    except OSError:
         return None
     return completed.stdout.strip() if completed.returncode == 0 else None
 
@@ -236,13 +260,38 @@ mcp = FastMCP(
 )
 
 
-@mcp.tool(annotations=READ_ONLY)
+_limiters: dict[str, anyio.CapacityLimiter] = {}
+
+
+def _tool(kind: str) -> Callable[[Callable[..., str]], Callable[..., str]]:
+    """Register a read-only tool that runs beside the event loop, a few at a time.
+
+    FastMCP calls a plain function on the event loop itself. On 24 December 2026 two
+    agents sent 27 searches together: they ran one after the other, /health couldn't
+    answer in between, and the connection closed on the last 21.
+    """
+
+    def register(fn: Callable[..., str]) -> Callable[..., str]:
+        @functools.wraps(fn)
+        async def beside_the_loop(*args: Any, **kwargs: Any) -> str:
+            limiter = _limiters.get(kind)
+            if limiter is None:
+                limiter = _limiters[kind] = anyio.CapacityLimiter(_AT_ONCE[kind])
+            return await anyio.to_thread.run_sync(functools.partial(fn, *args, **kwargs), limiter=limiter)
+
+        mcp.tool(annotations=READ_ONLY)(beside_the_loop)
+        return fn
+
+    return register
+
+
+@_tool("graph")
 def list_repos() -> str:
     """List indexed estate repositories available for structural queries."""
     return _run_gitnexus(["list"])
 
 
-@mcp.tool(annotations=READ_ONLY)
+@_tool("graph")
 def query(q: str, repo: str | None = None) -> str:
     """Structural graph search; use search_source for exact source evidence."""
     args = ["query", q]
@@ -300,7 +349,16 @@ def _source_kind(path: str) -> tuple[str, int]:
         or lowered.startswith("archive/")
     ):
         return "planning", 0
-    if lowered.startswith("docs/campaigns/") or lowered in {
+    if (
+        lowered.startswith(("tests/", "test/"))
+        or "/tests/" in lowered
+        or "/__tests__/" in lowered
+        or re.search(r"\.(?:test|spec)\.[a-z]+$", lowered)
+    ):
+        return "test", 2
+    if ".generated." in lowered or lowered.endswith((".lock", "-lock.json", "-lock.yaml", "_snapshot.json")):
+        return "generated", 1
+    if lowered.startswith(("docs/campaigns/", "changelog/")) or lowered in {
         "changelog.md",
         "docs/decisions.md",
     }:
@@ -338,12 +396,162 @@ def _source_excerpt(text: str, terms: list[str], limit: int = 600) -> str:
     return excerpt
 
 
-@mcp.tool(annotations=READ_ONLY)
+# A file's place in the answer: how many of the words meet in one spot, rare ones
+# first, times what kind of file it is.
+_KIND_WEIGHT = {
+    "implementation": 1.0,
+    "test": 0.9,
+    "operational_receipt": 0.9,
+    "documentation": 0.7,
+    "generated": 0.2,
+    "planning": 0.2,
+}
+_LINES_PER_FILE = 2
+_SPOT_LINES = 40
+
+
+def _files_holding(repo_path: str, term: str, deadline: float) -> set[str]:
+    """The tracked files that hold a word.
+
+    One word at a time over the checked-out files: git finds a single word in the
+    Vault's 14,700 files in 0.15 seconds, and seven words together in 5 to 15.
+    """
+    excluded = [f":(exclude,top){prefix}" for prefix in _SOURCE_EXCLUDED_PREFIXES if prefix != "."]
+    try:
+        completed = subprocess.run(  # noqa: S603 - fixed program, no shell
+            [
+                "git", "-C", repo_path, "grep", "-l", "-z", "-I", "-i", "-F", "-e", term, "--",
+                ".", *excluded, ":(exclude,top,glob).*", ":(exclude,top,glob).*/**",
+            ],
+            capture_output=True,
+            timeout=max(0.1, deadline - time.monotonic()),
+            env=_safe_child_env(),
+            check=False,
+        )
+    except subprocess.TimeoutExpired as slow:
+        raise GitTooSlow from slow
+    except OSError as gone:
+        raise GitTooSlow from gone
+    if completed.returncode not in (0, 1):  # 1 is git's "nothing matched"
+        raise GitTooSlow
+    return {path for path in completed.stdout.decode("utf-8", errors="replace").split("\0") if path}
+
+
+def _line_texts(repo_path: str, sha: str, paths: list[str], deadline: float) -> dict[str, list[str]]:
+    """The lines of each path at `sha`, read in one git process."""
+    if not paths:
+        return {}
+    try:
+        completed = subprocess.run(  # noqa: S603 - fixed program, no shell
+            ["git", "-C", repo_path, "cat-file", "--batch"],
+            input="".join(f"{sha}:{path}\n" for path in paths).encode("utf-8"),
+            capture_output=True,
+            timeout=max(0.1, deadline - time.monotonic()),
+            env=_safe_child_env(),
+            check=False,
+        )
+    except subprocess.TimeoutExpired as slow:
+        raise GitTooSlow from slow
+    except OSError as gone:
+        raise GitTooSlow from gone
+    texts: dict[str, list[str]] = {}
+    rest, at = completed.stdout, 0
+    for path in paths:
+        end = rest.find(b"\n", at)
+        header = rest[at:end]
+        at = end + 1
+        size = header.rsplit(b" ", 1)[-1]
+        if header.endswith(b" missing") or not size.isdigit():
+            continue
+        # git counts lines by "\n" alone, so split the same way to keep its numbers.
+        texts[path] = rest[at : at + int(size)].decode("utf-8", errors="replace").split("\n")
+        at += int(size) + 1
+    return texts
+
+
+def _best_spot(lines: list[str], worth: dict[str, float]) -> tuple[float, list[int]]:
+    """Where the most valuable words stand closest together: its worth, and its best lines."""
+    held: list[tuple[int, set[str]]] = []
+    for number, line in enumerate(lines, start=1):
+        lowered = line.lower()
+        here = {term for term in worth if term in lowered}
+        if here:
+            held.append((number, here))
+    best, best_span = 0.0, (0, 0)
+    counts: Counter[str] = Counter()
+    first = 0
+    for last, (number, here) in enumerate(held):
+        counts.update(here)
+        while number - held[first][0] >= _SPOT_LINES:
+            counts.subtract(held[first][1])
+            first += 1
+        value = sum(worth[term] for term, count in counts.items() if count > 0)
+        if value > best:
+            best, best_span = value, (first, last + 1)
+    spot = held[best_span[0] : best_span[1]]
+    spot.sort(key=lambda item: (-sum(worth[term] for term in item[1]), item[0]))
+    return best, sorted(number for number, _ in spot[:_LINES_PER_FILE])
+
+
+def _search_repository(
+    repo_key: str, sha: str, terms: list[str], limit: int, deadline: float
+) -> tuple[list[dict[str, Any]], int]:
+    """The best lines of one repository's best files, and how many files hold any term."""
+    repo_path = os.path.join(REPOS_DIR, repo_key)
+    held: dict[str, set[str]] = {}
+    for term in terms:
+        for path in _files_holding(repo_path, term, deadline):
+            held.setdefault(path, set()).add(term)
+    for path, words in held.items():
+        words.update(term for term in terms if term in path.lower())
+    files_with = Counter(term for words in held.values() for term in words)
+    worth = {term: math.log(1 + len(held) / count) for term, count in files_with.items()}
+
+    def file_worth(path: str) -> float:
+        lowered = path.lower()
+        named = sum(worth[term] for term in held[path] if term in lowered)
+        return (sum(worth[term] for term in held[path]) + named / 2) * _KIND_WEIGHT[_source_kind(path)[0]]
+
+    likely = sorted(held, key=lambda path: (-file_worth(path), path))[: limit * 3]
+    texts = _line_texts(repo_path, sha, likely, deadline)
+    ranked = []
+    for path in likely:
+        together, numbers = _best_spot(texts.get(path, []), {term: worth[term] for term in held[path]})
+        # A long file holds many words by chance; count most what stands together.
+        value = together * _KIND_WEIGHT[_source_kind(path)[0]] + file_worth(path) / 3
+        ranked.append((value, path, numbers))
+    ranked.sort(key=lambda item: (-item[0], item[1]))
+    matches: list[dict[str, Any]] = []
+    for value, path, numbers in ranked[:limit]:
+        source_kind, authority = _source_kind(path)
+        for number in numbers:
+            matches.append(
+                {
+                    "repo": REPO_GITHUB[repo_key],
+                    "commitSha": sha,
+                    "path": path,
+                    "line": number,
+                    "text": _source_excerpt(texts[path][number - 1], terms),
+                    "score": len(held[path]),
+                    "fileTerms": [term for term in terms if term in held[path]],
+                    "sourceKind": source_kind,
+                    "authority": authority,
+                    "worth": value,
+                    "url": f"https://github.com/{REPO_GITHUB[repo_key]}/blob/{sha}/{path}#L{number}",
+                }
+            )
+    return matches, len(held)
+
+
+@_tool("source")
 def search_source(query_text: str, repo: str | None = None, limit: int = 20) -> str:
     """Find real tracked source lines and return current immutable permalinks.
 
-    Use this before making implementation claims. Follow promising matches with
-    read_source; do not infer a whole behavior from a single matching line.
+    Use this before making implementation claims. Files where the most of your words
+    stand close together come first, rare words first; `fileTerms` says which words a
+    file holds. Follow promising matches with read_source; do not infer a whole
+    behavior from a single matching line. An answer with an `error` never shows that
+    something isn't there.
     """
     repo_keys = _source_repo_keys(repo)
     if repo and not repo_keys:
@@ -354,16 +562,14 @@ def search_source(query_text: str, repo: str | None = None, limit: int = 20) -> 
     requested_limit = max(1, min(int(limit), 30))
     matches: list[dict[str, Any]] = []
     repositories: list[dict[str, Any]] = []
+    unfinished: list[str] = []
+    files_found = 0
+    deadline = time.monotonic() + SEARCH_SECONDS
     for repo_key in repo_keys:
-        repo_path = os.path.join(REPOS_DIR, repo_key)
-        sha = _git(repo_path, "rev-parse", "HEAD")
+        sha = _git(os.path.join(REPOS_DIR, repo_key), "rev-parse", "HEAD")
         if not sha or not re.fullmatch(r"[0-9a-f]{40}", sha):
+            unfinished.append(REPO_GITHUB[repo_key])
             continue
-        args = ["grep", "-n", "-I", "-i", "-F"]
-        for term in terms:
-            args.extend(["-e", term])
-        args.extend(["HEAD", "--"])
-        output = _git(repo_path, *args) or ""
         readiness = _repo_readiness(repo_key)
         repositories.append(
             {
@@ -373,59 +579,40 @@ def search_source(query_text: str, repo: str | None = None, limit: int = 20) -> 
                 "indexedAt": readiness.get("indexedAt"),
             }
         )
-        prefix = "HEAD:"
-        for raw_line in output.splitlines():
-            line = raw_line[len(prefix):] if raw_line.startswith(prefix) else raw_line
-            parts = line.split(":", 2)
-            if len(parts) != 3 or not parts[1].isdigit():
-                continue
-            path, line_number, text = parts
-            if path.startswith(_SOURCE_EXCLUDED_PREFIXES):
-                continue
-            haystack = f"{path} {text}".lower()
-            score = sum(1 for term in terms if term in haystack)
-            source_kind, authority = _source_kind(path)
-            number = int(line_number)
-            matches.append(
-                {
-                    "repo": REPO_GITHUB[repo_key],
-                    "commitSha": sha,
-                    "path": path,
-                    "line": number,
-                    "text": _source_excerpt(text, terms),
-                    "score": score,
-                    "sourceKind": source_kind,
-                    "authority": authority,
-                    "url": f"https://github.com/{REPO_GITHUB[repo_key]}/blob/{sha}/{path}#L{number}",
-                }
-            )
-    matches.sort(
-        key=lambda item: (
-            -item["authority"],
-            -item["score"],
-            item["path"],
-            item["line"],
-        )
-    )
-    selected = matches[:requested_limit]
+        try:
+            repo_matches, repo_files = _search_repository(repo_key, sha, terms, requested_limit, deadline)
+        except GitTooSlow:
+            unfinished.append(REPO_GITHUB[repo_key])
+            continue
+        matches.extend(repo_matches)
+        files_found += repo_files
+    # Keep a file's lines together, best file first.
+    matches.sort(key=lambda item: (-item["worth"], item["repo"], item["path"], item["line"]))
+    selected = [{key: value for key, value in item.items() if key != "worth"} for item in matches[:requested_limit]]
     payload: dict[str, Any] = {
         "query": query_text,
         "terms": terms,
         "repositories": repositories,
         "matches": selected,
-        "truncated": len(matches) > len(selected),
+        "truncated": files_found > len({(item["repo"], item["path"]) for item in selected}),
         "guidance": (
             "Read the relevant file context with read_source before drawing a conclusion. "
             "A planning result describes intent and is not current-state proof; prefer "
             "implementation and operational receipts, and name any conflict."
         ),
     }
+    if unfinished:
+        payload["unfinished"] = unfinished
+        payload["error"] = (
+            f"The search of {', '.join(unfinished)} didn't finish, so nothing here shows that something is missing there. "
+            "Try again, with fewer and rarer words."
+        )
     if len(repositories) == 1:
         payload["commitSha"] = repositories[0]["commitSha"]
     return json.dumps(payload)
 
 
-@mcp.tool(annotations=READ_ONLY)
+@_tool("source")
 def read_source(
     repo: str,
     path: str,
@@ -443,7 +630,10 @@ def read_source(
     sha = _git(repo_path, "rev-parse", "HEAD") or ""
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         return json.dumps({"error": "Repository HEAD is unavailable."})
-    content = _git(repo_path, "show", f"{sha}:{relative}")
+    try:
+        content = _git_or_slow(repo_path, "show", f"{sha}:{relative}")
+    except GitTooSlow:
+        return json.dumps({"error": "Reading this file took too long. That doesn't mean it is missing; try again."})
     if content is None:
         return json.dumps({"error": "Source file does not exist at the indexed commit."})
     first = max(1, int(start_line))
@@ -474,7 +664,7 @@ def read_source(
     )
 
 
-@mcp.tool(annotations=READ_ONLY)
+@_tool("graph")
 def context(symbol: str, repo: str | None = None) -> str:
     """360-degree view of a symbol: callers, callees, cluster participation."""
     args = ["context", symbol]
@@ -483,7 +673,7 @@ def context(symbol: str, repo: str | None = None) -> str:
     return _run_gitnexus(args)
 
 
-@mcp.tool(annotations=READ_ONLY)
+@_tool("graph")
 def impact(symbol: str, repo: str | None = None) -> str:
     """Blast-radius analysis for a symbol or file."""
     args = ["impact", symbol]
@@ -492,7 +682,7 @@ def impact(symbol: str, repo: str | None = None) -> str:
     return _run_gitnexus(args)
 
 
-@mcp.tool(annotations=READ_ONLY)
+@_tool("graph")
 def trace(from_symbol: str, to_symbol: str, repo: str | None = None) -> str:
     """Shortest path between two symbols in the call graph."""
     args = ["trace", from_symbol, to_symbol]
@@ -501,7 +691,7 @@ def trace(from_symbol: str, to_symbol: str, repo: str | None = None) -> str:
     return _run_gitnexus(args)
 
 
-@mcp.tool(annotations=READ_ONLY)
+@_tool("graph")
 def repo_overview(repo: str) -> str:
     """Plain-English overview: path on disk plus gitnexus status for one repo."""
     repo_key = _repo_key(repo)
@@ -522,7 +712,7 @@ def repo_overview(repo: str) -> str:
     )
 
 
-@mcp.tool(annotations=READ_ONLY)
+@_tool("source")
 def verify_source_ref(repo: str, path: str, commit_sha: str | None = None) -> str:
     """Verify that a source path exists at an exact commit and return its permalink."""
     repo_key = _repo_key(repo)
@@ -551,7 +741,7 @@ def verify_source_ref(repo: str, path: str, commit_sha: str | None = None) -> st
     )
 
 
-@mcp.tool(annotations=READ_ONLY)
+@_tool("source")
 def recent_changes(
     repo: str, days: int = 14, limit: int = 12, dates: str = ""
 ) -> str:
@@ -787,6 +977,10 @@ def _paused_reason(ran: datetime, detail: list[str]) -> str:
 @mcp.custom_route("/readiness", methods=["GET"])
 async def readiness_check(request):  # noqa: ANN001
     """Per-repository index truth. Authenticated (see BearerAuthMiddleware)."""
+    return JSONResponse(await anyio.to_thread.run_sync(_readiness))
+
+
+def _readiness() -> dict[str, Any]:
     repos = []
     if os.path.isdir(REPOS_DIR):
         repos = sorted(
@@ -794,15 +988,13 @@ async def readiness_check(request):  # noqa: ANN001
             for name in os.listdir(REPOS_DIR)
             if os.path.isdir(os.path.join(REPOS_DIR, name))
         )
-    return JSONResponse(
-        {
-            "status": "ok",
-            "service": "hlt-codegraph",
-            "repos": repos,
-            "repositories": [_repo_readiness(repo) for repo in REPO_GITHUB],
-            "gitnexus_home": GITNEXUS_HOME,
-        }
-    )
+    return {
+        "status": "ok",
+        "service": "hlt-codegraph",
+        "repos": repos,
+        "repositories": [_repo_readiness(repo) for repo in REPO_GITHUB],
+        "gitnexus_home": GITNEXUS_HOME,
+    }
 
 
 @mcp.custom_route("/verify-source", methods=["POST"])
@@ -814,14 +1006,13 @@ async def verify_source_route(request: Request) -> JSONResponse:
         return JSONResponse({"error": "A JSON body is required."}, status_code=400)
     if not isinstance(payload, dict):
         return JSONResponse({"error": "A JSON object is required."}, status_code=400)
-    result = json.loads(
-        verify_source_ref(
-            str(payload.get("repo") or ""),
-            str(payload.get("path") or ""),
-            str(payload.get("commitSha") or "") or None,
-        )
+    checked = functools.partial(
+        verify_source_ref,
+        str(payload.get("repo") or ""),
+        str(payload.get("path") or ""),
+        str(payload.get("commitSha") or "") or None,
     )
-    return JSONResponse(result)
+    return JSONResponse(json.loads(await anyio.to_thread.run_sync(checked)))
 
 
 # Only liveness is public. "/" used to be exempt too, which on a
