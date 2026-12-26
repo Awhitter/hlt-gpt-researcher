@@ -882,13 +882,15 @@ class PlanDoor:
     ) -> tuple[Any | None, bool, bool]:
         """Pick and reserve a ready seat: sticky prefix-cache seat below cap when affinity_key is set, else fill-first/least-loaded.
 
-        A ``spare`` call never gets the first seat that could answer it, the one every other call is offered first, and
-        never goes over the cap. With only that seat ready, or the others full, it raises ``no_spare_account``.
+        A ``spare`` call never gets the first seat that offers its model and never goes over the cap. With only that seat
+        ready, or the others full, it raises ``no_spare_account``. A seat whose model list is not known is no place for
+        it: that seat may not be the spare one, and the call may land on the only seat that has the model.
         """
         skipped_for_model = False
         skipped_degraded = False
         eligible: list[Any] = []
         kept_seat: str | None = None
+        unread = False
         for candidate in candidates:
             if candidate.id in tried and not spare:
                 continue
@@ -899,13 +901,16 @@ class PlanDoor:
             if self._is_seat_degraded(candidate.id):
                 skipped_degraded = True
                 continue
+            if spare and known is None:
+                unread = True
+                continue
             if spare and kept_seat is None:
                 kept_seat = candidate.id
                 continue
             if candidate.id not in tried:
                 eligible.append(candidate)
         if not eligible:
-            if kept_seat is not None:
+            if kept_seat is not None or unread:
                 raise no_spare_account()
             return None, skipped_for_model, skipped_degraded
         cap = self.max_inflight_per_seat()
@@ -1027,8 +1032,11 @@ class PlanDoor:
             self._models_cache = (cache[0], cache[1], updated)
 
     @staticmethod
-    def _ready_entries(pool: Any) -> list[Any]:
-        """Ready accounts in pool preference order starting at ``pool.select()``, wrapping around."""
+    def _ready_entries(pool: Any, *, fixed_order: bool = False) -> list[Any]:
+        """Ready accounts in pool preference order starting at ``pool.select()``, wrapping around.
+
+        ``fixed_order`` keeps the pool's own order, which does not move while ``select()`` refreshes a sign-in.
+        """
         if pool is None:
             return []
         selected = pool.select()
@@ -1036,6 +1044,8 @@ class PlanDoor:
             return []
         entries = list(pool.entries())
         start = next((i for i, item in enumerate(entries) if item.id == selected.id), None)
+        if fixed_order and start is not None:
+            start = 0
         ordered = entries[start:] + entries[:start] if start is not None else [selected, *entries]
         wall_now = time.time()
         return [
@@ -1070,7 +1080,11 @@ class PlanDoor:
         skipped_degraded = False
         started = self._clock()
         transient_error: PlanDoorError | None = None
+        no_room: PlanDoorError | None = None
         owner = object()
+        if spare:
+            # Kept ten minutes. Without it nobody knows which accounts have the model, so none can be called spare.
+            self.models()
 
         def ask_another_seat(error: PlanDoorError) -> bool:
             """True once per call, while there is still time, for a fault that is not about this seat."""
@@ -1089,13 +1103,18 @@ class PlanDoor:
                     retry_entry = None
                     self._acquire_seat(entry.id)
                 else:
-                    entry, iter_skipped_model, iter_skipped_degraded = self._select_and_acquire_seat(
-                        self._ready_entries(pool),
-                        tried=tried,
-                        model_slug=model_slug,
-                        affinity_key=affinity_key,
-                        spare=spare,
-                    )
+                    try:
+                        entry, iter_skipped_model, iter_skipped_degraded = self._select_and_acquire_seat(
+                            self._ready_entries(pool, fixed_order=spare),
+                            tried=tried,
+                            model_slug=model_slug,
+                            affinity_key=affinity_key,
+                            spare=spare,
+                        )
+                    except PlanDoorError as error:
+                        # Only a spare call: what already went wrong on another account is told first, below.
+                        no_room = error
+                        break
                     skipped_for_model = skipped_for_model or iter_skipped_model
                     skipped_degraded = skipped_degraded or iter_skipped_degraded
                     if entry is None and iter_skipped_degraded and not tried and not spare:
@@ -1127,7 +1146,11 @@ class PlanDoor:
                                     if fresh is not None:
                                         logger.info("plan door: account %s's sign-in was refreshed", len(tried))
                                         refreshed.add(entry.id)
-                                        retry_entry = fresh
+                                        if spare:
+                                            # Picked again from the start: this account may be the kept one by now.
+                                            tried.discard(entry.id)
+                                        else:
+                                            retry_entry = fresh
                                         continue
                                 # Preserve terminal STATUS_DEAD if refresh already revoked the entry.
                                 if self._entry_still_alive(pool, entry.id):
@@ -1233,6 +1256,8 @@ class PlanDoor:
         if transient_error is not None:
             # Never the 429 below: that tells every caller to stop asking the plans for a while.
             raise transient_error
+        if no_room is not None and not stalls:
+            raise no_room
         if stalls or skipped_degraded:
             raise PlanDoorError(
                 504,
