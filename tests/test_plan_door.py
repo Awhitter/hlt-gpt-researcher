@@ -1492,6 +1492,118 @@ def test_overflow_above_soft_cap_picks_least_loaded_seat_and_releases_on_error()
     assert [row["inFlight"] for row in door.accounts()["accounts"]] == [0, 0]
 
 
+def spare_door(pool, handler, **options):
+    return PlanDoor(
+        pool_loader=lambda: pool,
+        client_factory=lambda: httpx.Client(transport=httpx.MockTransport(handler)),
+        headers_for=lambda token: {"Authorization": f"Bearer {token}"},
+        to_input=plain_input,
+        clamp_effort=lambda effort, _slug: effort,
+        clock=lambda: 0.0,
+        **options,
+    )
+
+
+REVIEW = {"model": "openai/gpt-6.3-astra", "input": [{"role": "user", "content": "Read this change."}]}
+
+
+def test_spare_calls_leave_the_first_ready_account_to_everyone_else():
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers["Authorization"])
+        return httpx.Response(200, text=finished("ok"))
+
+    door = spare_door(FakePool(["seat-1", "seat-2", "seat-3"]), handler, max_inflight_per_seat=1)
+    for number in range(12):
+        door.complete_responses({**REVIEW, "prompt_cache_key": f"review-{number}"}, spare=True)
+    assert set(seen) == {"Bearer token-seat-2", "Bearer token-seat-3"}
+
+    # The others at their cap: a spare call goes to the caller's own fallback instead of over it.
+    door._acquire_seat("seat-2")
+    door._acquire_seat("seat-3")
+    seen.clear()
+    with pytest.raises(door_module.PlanDoorError) as refused:
+        door.complete_responses(REVIEW, spare=True)
+    assert (refused.value.status, refused.value.kind) == (503, "no_spare_account")
+    assert seen == []
+    door.complete_responses(REVIEW)
+    assert seen == ["Bearer token-seat-1"]
+    assert [row["inFlight"] for row in door.accounts()["accounts"]] == [0, 1, 1]
+
+
+def test_spare_calls_running_together_never_pass_the_cap_or_reach_the_kept_account():
+    import concurrent.futures
+    import threading
+
+    gate = threading.Event()
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers["Authorization"])
+        gate.wait(timeout=5.0)
+        return httpx.Response(200, text=finished("ok"))
+
+    door = spare_door(FakePool(["seat-1", "seat-2"]), handler, max_inflight_per_seat=3)
+    door._acquire_seat("seat-2")
+    door._acquire_seat("seat-2")
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+        calls = [executor.submit(door.complete_responses, REVIEW, spare=True) for _ in range(8)]
+        # Seven are refused at once while the eighth holds the last place.
+        deadline = time.monotonic() + 5.0
+        while sum(call.done() for call in calls) < 7 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        refused = [call.exception() for call in calls if call.done()]
+        gate.set()
+    assert [error.kind for error in refused] == ["no_spare_account"] * 7
+    assert seen == ["Bearer token-seat-2"]
+
+
+def test_a_spare_call_whose_account_runs_out_stops_before_the_kept_account():
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers["Authorization"])
+        return httpx.Response(429, json={"error": {"type": "usage_limit_reached"}})
+
+    door = spare_door(FakePool(["seat-1", "seat-2"]), handler)
+    with pytest.raises(door_module.PlanDoorError) as refused:
+        door.complete_responses(REVIEW, spare=True)
+    assert seen == ["Bearer token-seat-2"]
+    # Not 429, which would tell Katailyst that every account is resting.
+    assert refused.value.status == 503
+
+
+def test_a_spare_call_still_hears_that_every_account_is_resting():
+    pool = FakePool(["seat-1"])
+    pool.mark_exhausted_and_rotate(status_code=429, credential_id="seat-1")
+    door = spare_door(pool, lambda _request: httpx.Response(500))
+    with pytest.raises(door_module.PlanDoorError) as refused:
+        door.complete_responses(REVIEW, spare=True)
+    assert refused.value.status == 429
+
+
+def test_the_spare_header_is_read_and_a_kept_account_is_not_reported_as_a_miss(monkeypatch):
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers["Authorization"])
+        return httpx.Response(200, text=finished("ok"))
+
+    door = spare_door(FakePool(["seat-1"]), handler)
+    client = _app(door, monkeypatch)
+    key = {"Authorization": "Bearer door-secret"}
+    refused = client.post("/plan/v1/responses", json=REVIEW, headers={**key, "X-Plan-Spare": "1"})
+    assert (refused.status_code, refused.json()["error"]["type"]) == (503, "no_spare_account")
+    assert seen == []
+    assert door.last_failure is None
+    answered = client.post("/plan/v1/responses", json=REVIEW, headers=key).json()
+    assert answered["object"] == "response"
+    assert answered["status"] == "completed"
+    assert answered["plan"]["served"] is True
+    assert answered["plan"]["model"] == "openai/gpt-6.3-astra"
+
+
 def test_sticky_prefix_affinity_routes_same_long_prompt_to_same_seat_and_overflows_cleanly():
     pool = FakePool(["seat-1", "seat-2", "seat-3", "seat-4"])
     seen_tokens: list[str] = []

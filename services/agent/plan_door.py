@@ -26,6 +26,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from typing import Any
 
 import httpcore
@@ -72,6 +73,9 @@ MAX_INFLIGHT_PER_SEAT_ENV = "PLAN_DOOR_MAX_INFLIGHT_PER_SEAT"
 DEFAULT_MAX_INFLIGHT_PER_SEAT = 3
 MIN_MAX_INFLIGHT_PER_SEAT = 1
 MAX_MAX_INFLIGHT_PER_SEAT = 16
+# A call sent with this header set to 1 is answered only while another account stays free for everyone else.
+SPARE_HEADER = "x-plan-spare"
+NO_SPARE_ACCOUNT = "no_spare_account"
 # How long a seat may stall before returning headers / its first SSE event before failing over.
 FIRST_TOKEN_TIMEOUT_ENV = "PLAN_DOOR_FIRST_TOKEN_TIMEOUT_S"
 DEFAULT_FIRST_TOKEN_TIMEOUT_SECONDS = 5.0
@@ -176,6 +180,11 @@ def resolve_first_token_timeout(env: Mapping[str, str] | None = None) -> float:
 CONCURRENT_CALLS = resolve_concurrent_calls()
 MAX_INFLIGHT_PER_SEAT = resolve_max_inflight_per_seat()
 FIRST_TOKEN_TIMEOUT_SECONDS = resolve_first_token_timeout()
+
+
+def no_spare_account() -> PlanDoorError:
+    """503 and not 429: an account is ready, it is only kept for everyone else, so the plans are not resting."""
+    return PlanDoorError(503, NO_SPARE_ACCOUNT, "no account to spare for this call; use the Gateway")
 
 
 def door_token(env: Mapping[str, str] | None = None) -> str:
@@ -869,13 +878,19 @@ class PlanDoor:
         tried: set[str],
         model_slug: str,
         affinity_key: str | None = None,
+        spare: bool = False,
     ) -> tuple[Any | None, bool, bool]:
-        """Pick and reserve a ready seat: sticky prefix-cache seat below cap when affinity_key is set, else fill-first/least-loaded."""
+        """Pick and reserve a ready seat: sticky prefix-cache seat below cap when affinity_key is set, else fill-first/least-loaded.
+
+        A ``spare`` call never gets the first seat that could answer it, the one every other call is offered first, and
+        never goes over the cap. With only that seat ready, or the others full, it raises ``no_spare_account``.
+        """
         skipped_for_model = False
         skipped_degraded = False
         eligible: list[Any] = []
+        kept_seat: str | None = None
         for candidate in candidates:
-            if candidate.id in tried:
+            if candidate.id in tried and not spare:
                 continue
             known = self._known_models(candidate.id)
             if known is not None and model_slug not in known:
@@ -884,8 +899,14 @@ class PlanDoor:
             if self._is_seat_degraded(candidate.id):
                 skipped_degraded = True
                 continue
-            eligible.append(candidate)
+            if spare and kept_seat is None:
+                kept_seat = candidate.id
+                continue
+            if candidate.id not in tried:
+                eligible.append(candidate)
         if not eligible:
+            if kept_seat is not None:
+                raise no_spare_account()
             return None, skipped_for_model, skipped_degraded
         cap = self.max_inflight_per_seat()
         ordered = eligible
@@ -902,6 +923,8 @@ class PlanDoor:
                 (item for item in ordered if self._inflight_by_seat.get(item.id, 0) < cap),
                 None,
             )
+            if chosen is None and spare:
+                raise no_spare_account()
             if chosen is None:
                 chosen = min(ordered, key=lambda item: self._inflight_by_seat.get(item.id, 0))
             self._inflight_by_seat[chosen.id] = self._inflight_by_seat.get(chosen.id, 0) + 1
@@ -1033,6 +1056,7 @@ class PlanDoor:
         *,
         single_attempt: bool = False,
         affinity_key: str | None = None,
+        spare: bool = False,
     ) -> dict[str, Any]:
         model_slug = str(request["model"])
         pool = self._pool_loader()
@@ -1070,10 +1094,11 @@ class PlanDoor:
                         tried=tried,
                         model_slug=model_slug,
                         affinity_key=affinity_key,
+                        spare=spare,
                     )
                     skipped_for_model = skipped_for_model or iter_skipped_model
                     skipped_degraded = skipped_degraded or iter_skipped_degraded
-                    if entry is None and iter_skipped_degraded and not tried:
+                    if entry is None and iter_skipped_degraded and not tried and not spare:
                         entry = self._claim_probe(self._ready_entries(pool), model_slug=model_slug, owner=owner)
                 if entry is None:
                     break
@@ -1235,11 +1260,11 @@ class PlanDoor:
             status = 502
         raise private_failure(status)
 
-    def complete_responses(self, body: Mapping[str, Any]) -> dict[str, Any]:
+    def complete_responses(self, body: Mapping[str, Any], *, spare: bool = False) -> dict[str, Any]:
         request = responses_passthrough_request(body, clamp_effort=self._clamp_effort)
         requested = str(body.get("model"))
         affinity = self._affinity_key(request, body)
-        finished = self._execute_responses(request, affinity_key=affinity)
+        finished = self._execute_responses(request, affinity_key=affinity, spare=spare)
         return {
             **finished,
             "object": str(finished.get("object") or "response"),
@@ -1604,7 +1629,9 @@ def install(
         except PlanDoorError as error:
             detail = "the plan's own message is left out" if error.quotes_provider else error.message
             logger.info("plan door: %s (%s) after %.1fs: %s", error.kind, error.status, time.monotonic() - started, detail)
-            door.note_failure(error.kind, error.status)
+            if error.kind != NO_SPARE_ACCOUNT:
+                # Keeping an account free is the door working, so it is not the last miss the Health check reads.
+                door.note_failure(error.kind, error.status)
             return refusal(error)
         except httpx.HTTPError as error:
             logger.warning("plan door: the plan could not be reached (%s)", type(error).__name__)
@@ -1634,10 +1661,12 @@ def install(
 
     @app.post("/plan/v1/responses")
     async def plan_responses(request: Request, authorization: str | None = Header(default=None)):
+        # A caller with its own fallback and a lot of calls asks for spare room only (Katailyst's code reviews).
+        spare = request.headers.get(SPARE_HEADER) == "1"
         return await _handle_model_call(
             request,
             authorization,
-            runner=door.complete_responses,
+            runner=partial(door.complete_responses, spare=True) if spare else door.complete_responses,
             streamer=responses_stream_chunks,
         )
 
