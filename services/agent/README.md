@@ -290,7 +290,15 @@ short in-memory cooldown (`degraded`) and the call fails over to the next health
 hanging for 60 seconds; once the first SSE event arrives, long-thinking calls keep the full 300s
 budget. At most 24 plan calls run at once by default (`PLAN_DOOR_CONCURRENT_CALLS`, clamped `4..64`),
 in their own lane so `/health` never waits behind them; a call past capacity is answered `503 door_full`
-and goes to the Gateway, without resting the plans. Incoming `reasoning_effort` (or `reasoning.effort`)
+and goes to the Gateway, without resting the plans.
+
+A caller with a lot of calls and its own fallback sends `X-Plan-Spare: 1` on `/plan/v1/responses`
+(Katailyst's code reviews do). Such a call never gets the first ready account that offers its model and
+never goes past the per-account cap. With only that account ready, or the others full, it is answered
+`503 no_spare_account`, which is not recorded as a miss. An account whose model list could not be read
+takes no such call. A stall or an error on another account is still reported as itself.
+
+Incoming `reasoning_effort` (or `reasoning.effort`)
 is validated and clamped to the model's Codex vocabulary (`low`..`max` for `gpt-6.2-astra` and
 GPT-6.x models), and omitted cleanly when not sent.
 
