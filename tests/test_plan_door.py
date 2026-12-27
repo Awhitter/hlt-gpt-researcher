@@ -1388,6 +1388,9 @@ def test_max_inflight_per_seat_env_default_and_clamping():
     assert door_module.resolve_max_inflight_per_seat({"PLAN_DOOR_MAX_INFLIGHT_PER_SEAT": "0"}) == 1
     assert door_module.resolve_max_inflight_per_seat({"PLAN_DOOR_MAX_INFLIGHT_PER_SEAT": "99"}) == 16
     assert door_module.resolve_max_inflight_per_seat({"PLAN_DOOR_MAX_INFLIGHT_PER_SEAT": "bad"}) == 3
+    spare = "PLAN_DOOR_MAX_SPARE_INFLIGHT_PER_SEAT"
+    assert door_module.resolve_max_spare_inflight_per_seat({"PLAN_DOOR_MAX_INFLIGHT_PER_SEAT": "2"}) == 6
+    assert [door_module.resolve_max_spare_inflight_per_seat({spare: raw}) for raw in ("3", "0", "99", "bad")] == [3, 1, 16, 6]
 
 
 def test_concurrent_burst_spreads_across_ready_seats_and_releases_inflight():
@@ -1525,7 +1528,7 @@ def test_spare_calls_leave_the_first_ready_account_to_everyone_else():
         seen.append(request.headers["Authorization"])
         return httpx.Response(200, text=finished("ok"))
 
-    door = spare_door(FakePool(["seat-1", "seat-2", "seat-3"]), handler, max_inflight_per_seat=1)
+    door = spare_door(FakePool(["seat-1", "seat-2", "seat-3"]), handler, max_spare_inflight_per_seat=1)
     for number in range(12):
         door.complete_responses({**REVIEW, "prompt_cache_key": f"review-{number}"}, spare=True)
     assert set(seen) == {"Bearer token-seat-2", "Bearer token-seat-3"}
@@ -1555,7 +1558,7 @@ def test_spare_calls_running_together_never_pass_the_cap_or_reach_the_kept_accou
         gate.wait(timeout=5.0)
         return httpx.Response(200, text=finished("ok"))
 
-    door = spare_door(FakePool(["seat-1", "seat-2"]), handler, max_inflight_per_seat=3)
+    door = spare_door(FakePool(["seat-1", "seat-2"]), handler, max_spare_inflight_per_seat=3)
     door._acquire_seat("seat-2")
     door._acquire_seat("seat-2")
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
@@ -1568,6 +1571,44 @@ def test_spare_calls_running_together_never_pass_the_cap_or_reach_the_kept_accou
         gate.set()
     assert [error.kind for error in refused] == ["no_spare_account"] * 7
     assert seen == ["Bearer token-seat-2"]
+
+
+def test_spare_calls_go_deeper_on_an_account_than_the_calls_people_wait_for():
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers["Authorization"])
+        return httpx.Response(200, text=finished("ok"))
+
+    door = spare_door(FakePool(["seat-1", "seat-2"]), handler)
+    assert (door.max_inflight_per_seat(), door.max_spare_inflight_per_seat()) == (3, 6)
+    for _ in range(5):
+        door._acquire_seat("seat-2")
+    door.complete_responses(REVIEW, spare=True)
+    assert seen == ["Bearer token-seat-2"]
+    door._acquire_seat("seat-2")
+    with pytest.raises(door_module.PlanDoorError) as refused:
+        door.complete_responses(REVIEW, spare=True)
+    assert refused.value.kind == "no_spare_account"
+    # Everyone else is still answered.
+    assert [row["inFlight"] for row in door.accounts()["accounts"]] == [0, 6]
+    door.complete_responses(REVIEW)
+    assert seen[-1] == "Bearer token-seat-1"
+
+
+def test_spare_calls_leave_a_third_of_the_door_to_everyone_else():
+    seats = ["seat-1", "seat-2", "seat-3", "seat-4", "seat-5"]
+    door = spare_door(FakePool(seats), lambda _request: httpx.Response(200, text=finished("ok")), max_concurrent_calls=24)
+    for seat in seats[1:]:
+        for _ in range(4):
+            door._acquire_seat(seat)
+    # Sixteen of 24 places taken, and every account but the kept one still under its own cap.
+    with pytest.raises(door_module.PlanDoorError) as refused:
+        door.complete_responses(REVIEW, spare=True)
+    assert refused.value.kind == "no_spare_account"
+    assert door.complete_responses(REVIEW)["status"] == "completed"
+    door._release_seat("seat-5")
+    assert door.complete_responses(REVIEW, spare=True)["status"] == "completed"
 
 
 def test_a_spare_call_whose_account_runs_out_stops_before_the_kept_account():
