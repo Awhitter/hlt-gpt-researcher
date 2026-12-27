@@ -76,6 +76,9 @@ MAX_MAX_INFLIGHT_PER_SEAT = 16
 # A call sent with this header set to 1 is answered only while another account stays free for everyone else.
 SPARE_HEADER = "x-plan-spare"
 NO_SPARE_ACCOUNT = "no_spare_account"
+# Spare calls wait their turn, so they may go deeper on an account than the calls that people wait for.
+MAX_SPARE_INFLIGHT_PER_SEAT_ENV = "PLAN_DOOR_MAX_SPARE_INFLIGHT_PER_SEAT"
+DEFAULT_MAX_SPARE_INFLIGHT_PER_SEAT = 6
 # How long a seat may stall before returning headers / its first SSE event before failing over.
 FIRST_TOKEN_TIMEOUT_ENV = "PLAN_DOOR_FIRST_TOKEN_TIMEOUT_S"
 DEFAULT_FIRST_TOKEN_TIMEOUT_SECONDS = 5.0
@@ -136,21 +139,26 @@ def resolve_concurrent_calls(env: Mapping[str, str] | None = None) -> int:
     return max(MIN_CONCURRENT_CALLS, min(MAX_CONCURRENT_CALLS, parsed))
 
 
-def resolve_max_inflight_per_seat(env: Mapping[str, str] | None = None) -> int:
-    """Resolve soft per-seat concurrency cap from ``PLAN_DOOR_MAX_INFLIGHT_PER_SEAT`` (default 3, clamped 1..16)."""
-    raw = ((env if env is not None else os.environ).get(MAX_INFLIGHT_PER_SEAT_ENV) or "").strip()
+def _per_seat_cap(name: str, default: int, env: Mapping[str, str] | None) -> int:
+    raw = ((env if env is not None else os.environ).get(name) or "").strip()
     if not raw:
-        return DEFAULT_MAX_INFLIGHT_PER_SEAT
+        return default
     try:
         parsed = int(raw)
     except ValueError:
-        logger.warning(
-            "plan door: ignoring invalid %s; using default %d",
-            MAX_INFLIGHT_PER_SEAT_ENV,
-            DEFAULT_MAX_INFLIGHT_PER_SEAT,
-        )
-        return DEFAULT_MAX_INFLIGHT_PER_SEAT
+        logger.warning("plan door: ignoring invalid %s; using default %d", name, default)
+        return default
     return max(MIN_MAX_INFLIGHT_PER_SEAT, min(MAX_MAX_INFLIGHT_PER_SEAT, parsed))
+
+
+def resolve_max_inflight_per_seat(env: Mapping[str, str] | None = None) -> int:
+    """Resolve soft per-seat concurrency cap from ``PLAN_DOOR_MAX_INFLIGHT_PER_SEAT`` (default 3, clamped 1..16)."""
+    return _per_seat_cap(MAX_INFLIGHT_PER_SEAT_ENV, DEFAULT_MAX_INFLIGHT_PER_SEAT, env)
+
+
+def resolve_max_spare_inflight_per_seat(env: Mapping[str, str] | None = None) -> int:
+    """Resolve a spare call's per-seat cap from ``PLAN_DOOR_MAX_SPARE_INFLIGHT_PER_SEAT`` (default 6, clamped 1..16)."""
+    return _per_seat_cap(MAX_SPARE_INFLIGHT_PER_SEAT_ENV, DEFAULT_MAX_SPARE_INFLIGHT_PER_SEAT, env)
 
 
 def resolve_first_token_timeout(env: Mapping[str, str] | None = None) -> float:
@@ -776,6 +784,7 @@ class PlanDoor:
         base_url: str = CODEX_BASE_URL,
         max_concurrent_calls: int | None = None,
         max_inflight_per_seat: int | None = None,
+        max_spare_inflight_per_seat: int | None = None,
         first_token_timeout_seconds: float | None = None,
         stall_cooldown_seconds: float = STALL_COOLDOWN_SECONDS,
     ):
@@ -795,6 +804,11 @@ class PlanDoor:
         self._max_inflight_per_seat = (
             max(MIN_MAX_INFLIGHT_PER_SEAT, min(MAX_MAX_INFLIGHT_PER_SEAT, int(max_inflight_per_seat)))
             if max_inflight_per_seat is not None
+            else None
+        )
+        self._max_spare_inflight_per_seat = (
+            max(MIN_MAX_INFLIGHT_PER_SEAT, min(MAX_MAX_INFLIGHT_PER_SEAT, int(max_spare_inflight_per_seat)))
+            if max_spare_inflight_per_seat is not None
             else None
         )
         if first_token_timeout_seconds is not None:
@@ -845,6 +859,11 @@ class PlanDoor:
             return self._max_inflight_per_seat
         return resolve_max_inflight_per_seat()
 
+    def max_spare_inflight_per_seat(self) -> int:
+        if self._max_spare_inflight_per_seat is not None:
+            return self._max_spare_inflight_per_seat
+        return resolve_max_spare_inflight_per_seat()
+
     def _acquire_seat(self, entry_id: str) -> None:
         with self._inflight_lock:
             self._inflight_by_seat[entry_id] = self._inflight_by_seat.get(entry_id, 0) + 1
@@ -882,8 +901,9 @@ class PlanDoor:
     ) -> tuple[Any | None, bool, bool]:
         """Pick and reserve a ready seat: sticky prefix-cache seat below cap when affinity_key is set, else fill-first/least-loaded.
 
-        A ``spare`` call never gets the first seat that offers its model and never goes over the cap. With only that seat
-        ready, or the others full, it raises ``no_spare_account``. A seat whose model list is not known is no place for
+        A ``spare`` call never gets the first seat that offers its model, never goes over its own cap on another seat,
+        and leaves a third of the door's places to everyone else. With only that first seat ready, the others full, or
+        two thirds of the places taken, it raises ``no_spare_account``. A seat whose model list is not known is no place for
         it: that seat may not be the spare one, and the call may land on the only seat that has the model.
         """
         skipped_for_model = False
@@ -913,7 +933,8 @@ class PlanDoor:
             if kept_seat is not None or unread:
                 raise no_spare_account()
             return None, skipped_for_model, skipped_degraded
-        cap = self.max_inflight_per_seat()
+        cap = self.max_spare_inflight_per_seat() if spare else self.max_inflight_per_seat()
+        capacity = self.call_capacity()
         ordered = eligible
         if affinity_key and len(eligible) > 1:
             ordered = sorted(
@@ -924,6 +945,8 @@ class PlanDoor:
                 reverse=True,
             )
         with self._inflight_lock:
+            if spare and sum(self._inflight_by_seat.values()) >= capacity - capacity // 3:
+                raise no_spare_account()
             chosen = next(
                 (item for item in ordered if self._inflight_by_seat.get(item.id, 0) < cap),
                 None,
@@ -1411,6 +1434,7 @@ class PlanDoor:
             "signedIn": len(entries),
             "available": sum(1 for item in listed if item["state"] == "ready"),
             "maxInFlightPerSeat": self.max_inflight_per_seat(),
+            "maxSpareInFlightPerSeat": self.max_spare_inflight_per_seat(),
             "accounts": listed,
         }
 

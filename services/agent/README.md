@@ -293,9 +293,10 @@ in their own lane so `/health` never waits behind them; a call past capacity is 
 and goes to the Gateway, without resting the plans.
 
 A caller with a lot of calls and its own fallback sends `X-Plan-Spare: 1` on `/plan/v1/responses`
-(Katailyst's code reviews do). Such a call never gets the first ready account that offers its model and
-never goes past the per-account cap. With only that account ready, or the others full, it is answered
-`503 no_spare_account`, which is not recorded as a miss. An account whose model list could not be read
+(Katailyst's code reviews do). Such a call never gets the first ready account that offers its model. On each
+other account it stops at 6 calls at once (`PLAN_DOOR_MAX_SPARE_INFLIGHT_PER_SEAT`, clamped `1..16`), and it
+leaves a third of the door's places to everyone else. With only that first account ready, the others full, or
+two thirds of the places taken, it is answered `503 no_spare_account`, which is not recorded as a miss. An account whose model list could not be read
 takes no such call. A stall or an error on another account is still reported as itself.
 
 Incoming `reasoning_effort` (or `reasoning.effort`)
