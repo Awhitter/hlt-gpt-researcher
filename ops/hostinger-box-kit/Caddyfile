@@ -14,7 +14,7 @@
   }
 
   @main_allowed {
-    path /health /readyz /activationz /hooks/agent /hooks/agent/runs/*
+    path /health /readyz /activationz /hooks/agent /hooks/agent/runs/* /v1/models /v1/chat/completions /v1/runs /v1/runs/*
   }
   handle @main_allowed {
     reverse_proxy main-agent:8080
@@ -22,7 +22,7 @@
 
   handle_path /helpers/1/* {
     @helper1_allowed {
-      path /health /readyz /activationz /hooks/agent /hooks/agent/runs/*
+      path /health /readyz /activationz /hooks/agent /hooks/agent/runs/* /v1/models /v1/chat/completions /v1/runs /v1/runs/*
     }
     handle @helper1_allowed {
       reverse_proxy helper-1:8081
@@ -32,7 +32,7 @@
 
   handle_path /helpers/2/* {
     @helper2_allowed {
-      path /health /readyz /activationz /hooks/agent /hooks/agent/runs/*
+      path /health /readyz /activationz /hooks/agent /hooks/agent/runs/* /v1/models /v1/chat/completions /v1/runs /v1/runs/*
     }
     handle @helper2_allowed {
       reverse_proxy helper-2:8082

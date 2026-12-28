@@ -8,9 +8,10 @@ x-agent-common: &agent-common
   restart: unless-stopped
   init: true
   # Bounded cgroup caps protect shared KVM 2 / KVM 4 hosts from silent OOMKills
-  # and fork storms (KAT-1305: max 2-3 containers on KVM 2, 4-5 on KVM 4).
-  mem_limit: ${HLT_AGENT_MEM_LIMIT:-1800m}
-  pids_limit: 256
+  # while leaving room for headless Chromium + Hermes sub-workers (matches live cleo/lila: 3g / 4096 / 1g shm).
+  mem_limit: ${HLT_AGENT_MEM_LIMIT:-3g}
+  pids_limit: ${HLT_AGENT_PIDS_LIMIT:-4096}
+  shm_size: ${HLT_AGENT_SHM_SIZE:-1g}
   cpus: ${HLT_AGENT_CPUS:-1.5}
   logging:
     driver: json-file
