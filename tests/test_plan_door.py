@@ -1697,6 +1697,15 @@ def test_a_call_with_nothing_else_left_uses_the_only_account_with_its_model(seco
     assert door.complete_responses(REVIEW, last=True)["status"] == "completed"
 
 
+@pytest.mark.parametrize("seats", [["seat-1"], ["seat-1", "seat-2"]])
+def test_a_call_with_nothing_else_left_goes_on_when_no_model_list_can_be_read(seats):
+    door = spare_door(FakePool(seats), lambda _request: httpx.Response(200, text=finished("ok")), models=dict.fromkeys(seats))
+    with pytest.raises(door_module.PlanDoorError) as refused:
+        door.complete_responses(REVIEW, spare=True)
+    assert refused.value.kind == "plan_error"
+    assert door.complete_responses(REVIEW, last=True)["status"] == "completed"
+
+
 def test_a_call_with_nothing_else_left_moves_on_when_its_account_runs_out():
     seen: list[str] = []
 

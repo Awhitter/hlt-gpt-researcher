@@ -1131,8 +1131,13 @@ class PlanDoor:
             conversation = {"session-id": conversation_id(affinity_key)}
             request = {**request, "prompt_cache_key": conversation["session-id"]}
         if spare:
-            # Kept ten minutes. Without it nobody knows which accounts have the model, so none can be called spare.
-            self.models()
+            # Kept ten minutes. Without it nobody knows which accounts have the model, so none can be called spare. A call
+            # with nothing else left to ask goes to an account whose list is not known, so it goes on without the lists too.
+            try:
+                self.models()
+            except PlanDoorError:
+                if not last:
+                    raise
 
         def ask_another_seat(error: PlanDoorError) -> bool:
             """True once per call, while there is still time, for a fault that is not about this seat."""
