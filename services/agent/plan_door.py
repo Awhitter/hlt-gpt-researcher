@@ -670,6 +670,11 @@ def _codex_headers(token: str) -> dict[str, str]:
     }
 
 
+def conversation_id(affinity_key: str) -> str:
+    """The name ChatGPT is given for a conversation: safe in a header, and it shows nothing of the caller's own key."""
+    return f"pck_{hashlib.sha256(affinity_key.encode('utf-8', errors='replace')).hexdigest()[:32]}"
+
+
 def _hermes_input(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     from agent.codex_responses_adapter import _chat_messages_to_responses_input
 
@@ -1105,6 +1110,12 @@ class PlanDoor:
         transient_error: PlanDoorError | None = None
         no_room: PlanDoorError | None = None
         owner = object()
+        conversation: dict[str, str] = {}
+        if affinity_key:
+            # ChatGPT finds the cached start of a long prompt by this header, as its own Codex client sends it. Staying
+            # on one account is not enough: without it a review sent up to 230,000 tokens again on nearly every call.
+            conversation = {"session-id": conversation_id(affinity_key)}
+            request = {**request, "prompt_cache_key": conversation["session-id"]}
         if spare:
             # Kept ten minutes. Without it nobody knows which accounts have the model, so none can be called spare.
             self.models()
@@ -1152,7 +1163,7 @@ class PlanDoor:
                     with client.stream(
                         "POST",
                         f"{self._base_url}/responses",
-                        headers=self._headers_for(entry.runtime_api_key),
+                        headers={**self._headers_for(entry.runtime_api_key), **conversation},
                         json=request,
                     ) as answer:
                         if answer.status_code != 200:

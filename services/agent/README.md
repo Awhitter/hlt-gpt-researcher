@@ -299,6 +299,11 @@ leaves a third of the door's places to everyone else. With only that first accou
 two thirds of the places taken, it is answered `503 no_spare_account`, which is not recorded as a miss. An account whose model list could not be read
 takes no such call. A stall or an error on another account is still reported as itself.
 
+Send `prompt_cache_key` with every call of one conversation (a code review, a chat). The door keeps that
+conversation on one account and names it to ChatGPT, which then reads the long start of the prompt from its cache
+instead of counting it again. ChatGPT gets a hash, never the key itself. Without a key, long instructions do the
+same job for calls that share them.
+
 Incoming `reasoning_effort` (or `reasoning.effort`)
 is validated and clamped to the model's Codex vocabulary (`low`..`max` for `gpt-6.2-astra` and
 GPT-6.x models), and omitted cleanly when not sent.
