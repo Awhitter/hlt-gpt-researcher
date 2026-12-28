@@ -12,6 +12,7 @@ this one composes — leaves never import back into here:
     hlt_media.py           Cloudinary search for the `media` scope
     hlt_brain.py           /api/brain/* estate context, library, Linear
     hlt_live_notes.py      the two notes both services refresh daily
+    hlt_render_identity.py the service's own Render identity, for Katailyst
     hlt_scope_inference.py picks scopes when the caller sends `auto`
     hlt_extensions.py      auth · readiness · presets · router · routes  <- here
 
@@ -56,7 +57,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from gpt_researcher.utils.langfuse_observability import get_langfuse_runtime_status
 
-from . import hlt_live_notes
+from . import hlt_live_notes, hlt_render_identity
 from .hlt_brain import (
     _corpus_readiness,
     _fetch_linear_shipped,
@@ -304,10 +305,11 @@ def _katailyst_mcp_url() -> str:
 
 
 def _katailyst_mcp_token() -> str | None:
-    """Katailyst MCP bearer token, preferring the Katailyst2 (`kata_…`) token."""
+    """This service's Render identity, else the Katailyst2 (`kata_…`) key."""
 
     return (
-        os.getenv("KATAILYST2_MCP_TOKEN")
+        hlt_render_identity.token_for(_katailyst_mcp_url())
+        or os.getenv("KATAILYST2_MCP_TOKEN")
         or os.getenv("KATAILYST_MCP_TOKEN")
         or os.getenv("KATAILYST_AUTH_TOKEN")
     )
@@ -321,7 +323,7 @@ def start_live_notes(stop: threading.Event) -> None:
     """
 
     if _on_host():
-        hlt_live_notes.start(stop, _katailyst_mcp_url(), _katailyst_mcp_token())
+        hlt_live_notes.start(stop, _katailyst_mcp_url(), _katailyst_mcp_token)
 
 
 def _apify_token() -> str | None:
@@ -733,12 +735,17 @@ def _mcp_config_for_preset(preset: str, name: str | None = None) -> dict[str, An
         logger.warning("Skipping unknown MCP preset: %s", preset)
         return None
 
-    return {
+    config: dict[str, Any] = {
         "name": name,
         "connection_url": url,
         "connection_type": "streamable_http",
         "connection_headers": _bearer_headers(token),
     }
+    if url and hlt_render_identity.token_for(url):
+        # The token lasts an hour and a run can outlast it, so sign per request.
+        config["connection_headers"] = {}
+        config["connection_auth"] = hlt_render_identity.RenderIdentityAuth()
+    return config
 
 
 def expand_mcp_presets(mcp_configs: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
