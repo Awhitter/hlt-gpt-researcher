@@ -74,7 +74,10 @@ DEFAULT_MAX_INFLIGHT_PER_SEAT = 3
 MIN_MAX_INFLIGHT_PER_SEAT = 1
 MAX_MAX_INFLIGHT_PER_SEAT = 16
 # A call sent with this header set to 1 is answered only while another account stays free for everyone else.
+# Set to "last", it says the caller has nothing else left: the account kept for everyone else may take it too.
 SPARE_HEADER = "x-plan-spare"
+SPARE = "1"
+SPARE_LAST = "last"
 NO_SPARE_ACCOUNT = "no_spare_account"
 # Spare calls wait their turn, so they may go deeper on an account than the calls that people wait for.
 MAX_SPARE_INFLIGHT_PER_SEAT_ENV = "PLAN_DOOR_MAX_SPARE_INFLIGHT_PER_SEAT"
@@ -903,6 +906,7 @@ class PlanDoor:
         model_slug: str,
         affinity_key: str | None = None,
         spare: bool = False,
+        last: bool = False,
     ) -> tuple[Any | None, bool, bool]:
         """Pick and reserve a ready seat: sticky prefix-cache seat below cap when affinity_key is set, else fill-first/least-loaded.
 
@@ -910,11 +914,15 @@ class PlanDoor:
         and leaves a third of the door's places to everyone else. With only that first seat ready, the others full, or
         two thirds of the places taken, it raises ``no_spare_account``. A seat whose model list is not known is no place for
         it: that seat may not be the spare one, and the call may land on the only seat that has the model.
+
+        ``last`` is a spare call whose caller has nothing else to ask. It goes the same way, and only when every other
+        seat has no place for it does it get the kept one, no deeper than the calls people wait for. A seat whose model
+        list is not known is a place for it too: there is no other fallback for it to leave the call to.
         """
         skipped_for_model = False
         skipped_degraded = False
         eligible: list[Any] = []
-        kept_seat: str | None = None
+        kept_seat: Any | None = None
         unread = False
         for candidate in candidates:
             if candidate.id in tried and not spare:
@@ -926,16 +934,17 @@ class PlanDoor:
             if self._is_seat_degraded(candidate.id):
                 skipped_degraded = True
                 continue
-            if spare and known is None:
+            if spare and known is None and not last:
                 unread = True
                 continue
             if spare and kept_seat is None:
-                kept_seat = candidate.id
+                kept_seat = candidate
                 continue
             if candidate.id not in tried:
                 eligible.append(candidate)
-        if not eligible:
-            if kept_seat is not None or unread:
+        last_seat = kept_seat if last and kept_seat is not None and kept_seat.id not in tried else None
+        if not eligible and last_seat is None:
+            if (kept_seat is not None and not last) or unread:
                 raise no_spare_account()
             return None, skipped_for_model, skipped_degraded
         cap = self.max_spare_inflight_per_seat() if spare else self.max_inflight_per_seat()
@@ -956,6 +965,10 @@ class PlanDoor:
                 (item for item in ordered if self._inflight_by_seat.get(item.id, 0) < cap),
                 None,
             )
+            if chosen is None and last_seat is not None and (
+                self._inflight_by_seat.get(last_seat.id, 0) < self.max_inflight_per_seat()
+            ):
+                chosen = last_seat
             if chosen is None and spare:
                 raise no_spare_account()
             if chosen is None:
@@ -1095,6 +1108,7 @@ class PlanDoor:
         single_attempt: bool = False,
         affinity_key: str | None = None,
         spare: bool = False,
+        last: bool = False,
     ) -> dict[str, Any]:
         model_slug = str(request["model"])
         pool = self._pool_loader()
@@ -1117,8 +1131,13 @@ class PlanDoor:
             conversation = {"session-id": conversation_id(affinity_key)}
             request = {**request, "prompt_cache_key": conversation["session-id"]}
         if spare:
-            # Kept ten minutes. Without it nobody knows which accounts have the model, so none can be called spare.
-            self.models()
+            # Kept ten minutes. Without it nobody knows which accounts have the model, so none can be called spare. A call
+            # with nothing else left to ask goes to an account whose list is not known, so it goes on without the lists too.
+            try:
+                self.models()
+            except PlanDoorError:
+                if not last:
+                    raise
 
         def ask_another_seat(error: PlanDoorError) -> bool:
             """True once per call, while there is still time, for a fault that is not about this seat."""
@@ -1144,6 +1163,7 @@ class PlanDoor:
                             model_slug=model_slug,
                             affinity_key=affinity_key,
                             spare=spare,
+                            last=last,
                         )
                     except PlanDoorError as error:
                         # Only a spare call: what already went wrong on another account is told first, below.
@@ -1319,11 +1339,11 @@ class PlanDoor:
             status = 502
         raise private_failure(status)
 
-    def complete_responses(self, body: Mapping[str, Any], *, spare: bool = False) -> dict[str, Any]:
+    def complete_responses(self, body: Mapping[str, Any], *, spare: bool = False, last: bool = False) -> dict[str, Any]:
         request = responses_passthrough_request(body, clamp_effort=self._clamp_effort)
         requested = str(body.get("model"))
         affinity = self._affinity_key(request, body)
-        finished = self._execute_responses(request, affinity_key=affinity, spare=spare)
+        finished = self._execute_responses(request, affinity_key=affinity, spare=spare or last, last=last)
         return {
             **finished,
             "object": str(finished.get("object") or "response"),
@@ -1721,12 +1741,13 @@ def install(
 
     @app.post("/plan/v1/responses")
     async def plan_responses(request: Request, authorization: str | None = Header(default=None)):
-        # A caller with its own fallback and a lot of calls asks for spare room only (Katailyst's code reviews).
-        spare = request.headers.get(SPARE_HEADER) == "1"
+        # A caller with its own fallback and a lot of calls asks for spare room only (Katailyst's code reviews), and says
+        # so when that fallback is used up.
+        asked = {SPARE: {"spare": True}, SPARE_LAST: {"last": True}}.get(request.headers.get(SPARE_HEADER) or "")
         return await _handle_model_call(
             request,
             authorization,
-            runner=partial(door.complete_responses, spare=True) if spare else door.complete_responses,
+            runner=partial(door.complete_responses, **asked) if asked else door.complete_responses,
             streamer=responses_stream_chunks,
         )
 
