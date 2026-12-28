@@ -205,6 +205,13 @@ def _write(subdir: str, name: str, content: str) -> None:
         raise
 
 
+def _reason(exc: BaseException) -> str:
+    """What went wrong, from inside the wrapper the MCP client puts round it."""
+    while isinstance(exc, BaseExceptionGroup) and exc.exceptions:
+        exc = exc.exceptions[0]
+    return f"{type(exc).__name__}: {exc}"
+
+
 def refresh(katailyst_url: str, katailyst_token: str | None) -> bool:
     """Rewrite both notes. True when neither source failed."""
     ok = True
@@ -216,7 +223,7 @@ def refresh(katailyst_url: str, katailyst_token: str | None) -> bool:
         logger.info("Live notes: %d nursingmastery.com pages", len(pages))
     except Exception as exc:  # noqa: BLE001 - the note on disk stays
         ok = False
-        logger.warning("Live notes: page list not refreshed: %s", exc)
+        logger.warning("Live notes: page list not refreshed: %s", _reason(exc))
     if not katailyst_token:
         logger.info("Live notes: no Katailyst token, so no nurse posts")
         return ok
@@ -228,7 +235,7 @@ def refresh(katailyst_url: str, katailyst_token: str | None) -> bool:
         logger.info("Live notes: %d nurse posts", len(posts))
     except Exception as exc:  # noqa: BLE001 - the note on disk stays
         ok = False
-        logger.warning("Live notes: nurse posts not refreshed: %s", exc)
+        logger.warning("Live notes: nurse posts not refreshed: %s", _reason(exc))
     return ok
 
 
