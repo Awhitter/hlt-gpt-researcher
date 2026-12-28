@@ -405,6 +405,11 @@ AI observability: HLT-hosted GPT Researcher emits Langfuse observations when
 reports redacted configuration under `observability.langfuse`; prompt/output capture
 stays off unless `LANGFUSE_RECORD_IO=true`.
 
+Merging does not put a change live. Start a deploy by hand on Render for both
+`hlt-research-api` and `hlt-research-mcp`, then check that `version` in each
+`/health` is the commit you merged. In December 2026 they were found
+running code 16 and 48 days old.
+
 The API's public `GET /health` is local liveness: service/version/deploy marker
 and redacted observability configuration. It must not scan the corpus or call
 Codegraph or other dependencies. Use authenticated `GET /api/hlt/readiness` for

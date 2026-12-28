@@ -92,6 +92,17 @@ def test_a_source_that_fails_leaves_its_note_and_not_the_other(docs, monkeypatch
     assert (docs / "recruiting" / "content-inventory.md").exists()
 
 
+def test_a_refused_key_is_named_in_the_log(docs, monkeypatch, caplog):
+    def refused(url, token):
+        raise ExceptionGroup("unhandled errors in a TaskGroup", [RuntimeError("401 Unauthorized")])
+
+    monkeypatch.setattr(notes, "fetch_site_pages", lambda: [f"{notes.SITE}/jobs"])
+    monkeypatch.setattr(notes, "fetch_nurse_posts", refused)
+
+    assert notes.refresh("https://k2.test/mcp", "token") is False
+    assert "401 Unauthorized" in caplog.text
+
+
 def test_one_unreadable_part_keeps_the_old_page_list():
     def fetch(url):
         if url.endswith("core.xml"):
