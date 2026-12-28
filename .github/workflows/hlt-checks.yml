@@ -95,6 +95,7 @@ jobs:
             tests/test_codegraph_auth.py \
             tests/test_mcp_store_prune.py \
             tests/test_hlt_suggestions.py \
+            tests/test_hlt_live_notes.py \
             tests/test_product_tools.py \
             tests/test_hlt_extensions.py \
             tests/test_hlt_gather.py \

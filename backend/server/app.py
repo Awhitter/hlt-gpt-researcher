@@ -5,6 +5,7 @@ import urllib.parse
 from typing import Dict, List, Any
 import time
 import logging
+import threading
 import sys
 import warnings
 from pathlib import Path
@@ -195,9 +196,17 @@ async def lifespan(app: FastAPI):
     else:
         logger.warning(f"Frontend directory not found: {FRONTEND_DIR}")
     
+    from server.hlt_extensions import _on_host
+    from server.hlt_live_notes import start as start_live_notes
+
+    stop_live_notes = threading.Event()
+    if _on_host():
+        start_live_notes(stop_live_notes)
+
     logger.info("GPT Researcher API ready - durable research run metadata enabled")
     yield
     # Shutdown
+    stop_live_notes.set()
     logger.info("Research API shutting down")
 
 # App initialization

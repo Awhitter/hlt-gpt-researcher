@@ -7,14 +7,10 @@ Audience tab renders it for the team.
 
 ## What lives here
 
-- `content-inventory.md` — generated inventory of nursingmastery.com pages
-  (URL, title, description, section). Rebuild with:
-
-  ```bash
-  FIRECRAWL_API_KEY=... python scripts/build_recruiting_inventory.py
-  ```
-
-  The weekly audience-sweep GitHub Action refreshes it automatically.
+- `content-inventory.md` — every nursingmastery.com section, with how many pages
+  it has and the first of them. The hosted API rewrites it from the site's
+  sitemap once a day (`backend/server/hlt_live_notes.py`); the copy in the
+  repository is what it falls back to.
 
 - Strategy notes, positioning docs, and competitor teardowns — drop any
   markdown file here and commit; it becomes research context on deploy.

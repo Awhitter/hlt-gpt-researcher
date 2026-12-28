@@ -12,5 +12,5 @@ here should trace back to quotes in `quote-bank.md`.
 | 4 | No idea what pay/contract terms are normal to accept | New grads | needs quotes |
 | 5 | Study-for-NCLEX vs. apply-for-jobs time crunch | Final-semester students | needs quotes |
 
-Update cadence: the weekly audience sweep re-ranks this table and flips
-"needs quotes" to a link once `quote-bank.md` has receipts.
+Kept by hand: re-rank it from `this-week.md`, and swap "needs quotes" for a link
+once `quote-bank.md` has receipts.

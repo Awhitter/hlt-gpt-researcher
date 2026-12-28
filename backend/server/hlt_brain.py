@@ -191,7 +191,8 @@ def get_brain_audience() -> dict[str, Any]:
         "note": (
             "Voice-of-nurse briefs, quote banks, and the nursingmastery.com "
             "content inventory. Every research run with the Audience or "
-            "Recruiting scope reads these; the weekly sweep keeps them fresh."
+            "Recruiting scope reads these. What nurses are saying and the page "
+            "list refresh by themselves every day."
         ),
     }
 

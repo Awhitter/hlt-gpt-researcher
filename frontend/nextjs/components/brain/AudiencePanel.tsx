@@ -68,7 +68,8 @@ export default function AudiencePanel() {
           Pain points, verbatim quotes with receipts, and the{" "}
           <code className="text-teal-200">nursingmastery.com</code> content
           inventory. Every Audience- or Recruiting-scoped research run reads
-          this corpus; the weekly sweep keeps it fresh.
+          this corpus. What nurses are saying and the page list refresh by
+          themselves every day.
         </p>
       </header>
 
@@ -80,8 +81,7 @@ export default function AudiencePanel() {
 
       {!error && allDocs.length === 0 && (
         <p className="text-sm text-slate-400">
-          No audience docs yet. Add markdown under <code>my-docs/audience/</code>{" "}
-          or run the weekly sweep.
+          No audience docs yet. Add markdown under <code>my-docs/audience/</code>.
         </p>
       )}
 

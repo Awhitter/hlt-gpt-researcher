@@ -1,375 +1,723 @@
-# Nursing Mastery content inventory (generated)
+# Nursing Mastery content inventory
 
-Source: https://www.nursingmastery.com — 500 pages mapped via Firecrawl on 2026-07-31. Rebuild with `python scripts/build_recruiting_inventory.py`.
+10408 pages in https://www.nursingmastery.com/sitemap.xml on 2026-12-28.
 
-## pay (293 pages)
+## locations (3538 pages)
 
-- [Nurse Pay Check — see how a nursing rate compares - Nursing Mastery](https://www.nursingmastery.com/pay) — Give the Nurse Pay Check a job post, offer, recruiter message, or pay number. AI pulls out the facts, then compares the confirmed rate with 3,361 current postings that state pay.
-- https://www.nursingmastery.com/pay/alabama
-- https://www.nursingmastery.com/pay/alaska
-- https://www.nursingmastery.com/pay/arizona
-- https://www.nursingmastery.com/pay/arkansas
+- https://www.nursingmastery.com/locations
+- https://www.nursingmastery.com/locations/houston
+- https://www.nursingmastery.com/locations/san-antonio
+- https://www.nursingmastery.com/locations/atlanta
+- https://www.nursingmastery.com/locations/cleveland
+- https://www.nursingmastery.com/locations/miami
+- https://www.nursingmastery.com/locations/chicago
+- https://www.nursingmastery.com/locations/saint-louis
+- https://www.nursingmastery.com/locations/nashville
+- https://www.nursingmastery.com/locations/dallas
+- https://www.nursingmastery.com/locations/charlotte
+- https://www.nursingmastery.com/locations/jacksonville
+- https://www.nursingmastery.com/locations/new-york
+- https://www.nursingmastery.com/locations/oklahoma-city
+- https://www.nursingmastery.com/locations/columbus
+- https://www.nursingmastery.com/locations/orlando
+- https://www.nursingmastery.com/locations/milwaukee
+- https://www.nursingmastery.com/locations/boston
+- https://www.nursingmastery.com/locations/los-angeles
+- https://www.nursingmastery.com/locations/tampa
+- https://www.nursingmastery.com/locations/indianapolis
+- https://www.nursingmastery.com/locations/philadelphia
+- https://www.nursingmastery.com/locations/tulsa
+- https://www.nursingmastery.com/locations/phoenix
+- https://www.nursingmastery.com/locations/austin
+- https://www.nursingmastery.com/locations/kansas-city
+- https://www.nursingmastery.com/locations/rochester-ny
+- https://www.nursingmastery.com/locations/fort-wayne
+- https://www.nursingmastery.com/locations/memphis
+- https://www.nursingmastery.com/locations/washington
+- https://www.nursingmastery.com/locations/denver
+- https://www.nursingmastery.com/locations/baltimore
+- https://www.nursingmastery.com/locations/augusta
+- https://www.nursingmastery.com/locations/tucson
+- https://www.nursingmastery.com/locations/madison
+- https://www.nursingmastery.com/locations/omaha
+- https://www.nursingmastery.com/locations/san-diego
+- https://www.nursingmastery.com/locations/louisville
+- https://www.nursingmastery.com/locations/minneapolis
+- https://www.nursingmastery.com/locations/las-vegas
+- https://www.nursingmastery.com/locations/seattle
+- https://www.nursingmastery.com/locations/cincinnati
+- https://www.nursingmastery.com/locations/corpus-christi
+- https://www.nursingmastery.com/locations/sioux-falls
+- https://www.nursingmastery.com/locations/albuquerque
+- https://www.nursingmastery.com/locations/fargo
+- https://www.nursingmastery.com/locations/rapid-city
+- https://www.nursingmastery.com/locations/providence
+- https://www.nursingmastery.com/locations/winston-salem
+- https://www.nursingmastery.com/locations/pittsburgh
+- https://www.nursingmastery.com/locations/jackson
+- https://www.nursingmastery.com/locations/little-rock
+- https://www.nursingmastery.com/locations/tyler
+- https://www.nursingmastery.com/locations/allentown
+- https://www.nursingmastery.com/locations/albany
+- https://www.nursingmastery.com/locations/lexington-ky
+- https://www.nursingmastery.com/locations/fort-worth
+- https://www.nursingmastery.com/locations/greenville
+- https://www.nursingmastery.com/locations/birmingham
+- https://www.nursingmastery.com/locations/brooklyn
+- and 3478 more
+
+## pay (2031 pages)
+
+- https://www.nursingmastery.com/pay
+- https://www.nursingmastery.com/pay/night-shift
+- https://www.nursingmastery.com/pay/salary-sites-compared
+- https://www.nursingmastery.com/pay/methodology
+- https://www.nursingmastery.com/pay/rn
+- https://www.nursingmastery.com/pay/lpn
+- https://www.nursingmastery.com/pay/np
+- https://www.nursingmastery.com/pay/crna
+- https://www.nursingmastery.com/pay/offer
+- https://www.nursingmastery.com/pay/best-states
+- https://www.nursingmastery.com/pay/new-grad
+- https://www.nursingmastery.com/pay/sign-on-bonuses
+- https://www.nursingmastery.com/pay/specialties
 - https://www.nursingmastery.com/pay/california
-- https://www.nursingmastery.com/pay/california/acute-care
-- https://www.nursingmastery.com/pay/california/cardiology
-- https://www.nursingmastery.com/pay/california/case-management
-- https://www.nursingmastery.com/pay/california/critical-and-intensive-care
-- https://www.nursingmastery.com/pay/california/dialysis
-- https://www.nursingmastery.com/pay/california/education-staff-development
-- https://www.nursingmastery.com/pay/california/emergency
-- https://www.nursingmastery.com/pay/california/emergency-medicine
-- https://www.nursingmastery.com/pay/california/er
-- https://www.nursingmastery.com/pay/california/geriatric
-- https://www.nursingmastery.com/pay/california/health-and-human-services
-- https://www.nursingmastery.com/pay/california/home-health
-- https://www.nursingmastery.com/pay/california/hospice
-- https://www.nursingmastery.com/pay/california/hospitals-and-health-care
-- https://www.nursingmastery.com/pay/california/icu
-- https://www.nursingmastery.com/pay/california/infectious-disease
-- https://www.nursingmastery.com/pay/california/infusion
-- https://www.nursingmastery.com/pay/california/medical-surgical
-- https://www.nursingmastery.com/pay/california/military
-- https://www.nursingmastery.com/pay/california/nephrology
-- https://www.nursingmastery.com/pay/california/neurology
-- https://www.nursingmastery.com/pay/california/nursing-management-admin
-- https://www.nursingmastery.com/pay/california/oncology
-- https://www.nursingmastery.com/pay/california/operating-room
-- https://www.nursingmastery.com/pay/california/outpatient
-- https://www.nursingmastery.com/pay/california/pacu
-- https://www.nursingmastery.com/pay/california/palliative-care
-- https://www.nursingmastery.com/pay/california/pediatric
-- https://www.nursingmastery.com/pay/california/perioperative-care
-- https://www.nursingmastery.com/pay/california/skilled-nursing
-- https://www.nursingmastery.com/pay/california/staffing-and-recruiting
-- https://www.nursingmastery.com/pay/california/stepdown
-- https://www.nursingmastery.com/pay/california/telemetry
-- https://www.nursingmastery.com/pay/california/travel
-- https://www.nursingmastery.com/pay/california/wound-care
-- https://www.nursingmastery.com/pay/colorado
-- https://www.nursingmastery.com/pay/connecticut
-- https://www.nursingmastery.com/pay/delaware
-- https://www.nursingmastery.com/pay/district-of-columbia
-- https://www.nursingmastery.com/pay/florida
-- https://www.nursingmastery.com/pay/georgia
-- https://www.nursingmastery.com/pay/hawaii
-- https://www.nursingmastery.com/pay/idaho
-- https://www.nursingmastery.com/pay/illinois
-- https://www.nursingmastery.com/pay/indiana
-- https://www.nursingmastery.com/pay/iowa
-- https://www.nursingmastery.com/pay/kansas
-- https://www.nursingmastery.com/pay/kentucky
-- https://www.nursingmastery.com/pay/louisiana
-- https://www.nursingmastery.com/pay/maine
-- https://www.nursingmastery.com/pay/maryland
+- https://www.nursingmastery.com/pay/oregon
+- https://www.nursingmastery.com/pay/washington
 - https://www.nursingmastery.com/pay/massachusetts
-- https://www.nursingmastery.com/pay/michigan
+- https://www.nursingmastery.com/pay/nevada
+- https://www.nursingmastery.com/pay/district-of-columbia
+- https://www.nursingmastery.com/pay/hawaii
+- https://www.nursingmastery.com/pay/alaska
+- https://www.nursingmastery.com/pay/new-york
+- https://www.nursingmastery.com/pay/connecticut
+- https://www.nursingmastery.com/pay/new-mexico
+- https://www.nursingmastery.com/pay/new-jersey
+- https://www.nursingmastery.com/pay/rhode-island
 - https://www.nursingmastery.com/pay/minnesota
+- https://www.nursingmastery.com/pay/maryland
+- https://www.nursingmastery.com/pay/vermont
+- https://www.nursingmastery.com/pay/colorado
+- https://www.nursingmastery.com/pay/arizona
+- https://www.nursingmastery.com/pay/wyoming
+- https://www.nursingmastery.com/pay/new-hampshire
+- https://www.nursingmastery.com/pay/virginia
+- https://www.nursingmastery.com/pay/illinois
+- https://www.nursingmastery.com/pay/texas
+- https://www.nursingmastery.com/pay/delaware
+- https://www.nursingmastery.com/pay/idaho
+- https://www.nursingmastery.com/pay/ohio
+- https://www.nursingmastery.com/pay/utah
+- https://www.nursingmastery.com/pay/maine
+- https://www.nursingmastery.com/pay/nebraska
+- https://www.nursingmastery.com/pay/michigan
+- https://www.nursingmastery.com/pay/wisconsin
+- https://www.nursingmastery.com/pay/north-carolina
+- https://www.nursingmastery.com/pay/georgia
+- https://www.nursingmastery.com/pay/montana
+- https://www.nursingmastery.com/pay/florida
+- https://www.nursingmastery.com/pay/west-virginia
+- https://www.nursingmastery.com/pay/tennessee
+- https://www.nursingmastery.com/pay/indiana
+- https://www.nursingmastery.com/pay/south-carolina
+- https://www.nursingmastery.com/pay/louisiana
+- https://www.nursingmastery.com/pay/pennsylvania
+- https://www.nursingmastery.com/pay/north-dakota
 - https://www.nursingmastery.com/pay/mississippi
 - https://www.nursingmastery.com/pay/missouri
-- https://www.nursingmastery.com/pay/montana
-- https://www.nursingmastery.com/pay/nebraska
-- https://www.nursingmastery.com/pay/nevada
-- https://www.nursingmastery.com/pay/new-hampshire
-- https://www.nursingmastery.com/pay/new-jersey
-- https://www.nursingmastery.com/pay/new-mexico
-- https://www.nursingmastery.com/pay/new-york
-- https://www.nursingmastery.com/pay/new-york/acute-care
-- https://www.nursingmastery.com/pay/new-york/dialysis
-- https://www.nursingmastery.com/pay/new-york/education-staff-development
-- https://www.nursingmastery.com/pay/new-york/home-care
-- https://www.nursingmastery.com/pay/new-york/home-health
-- https://www.nursingmastery.com/pay/new-york/hospitals-and-health-care
-- https://www.nursingmastery.com/pay/new-york/icu
-- https://www.nursingmastery.com/pay/new-york/long-term-care
-- https://www.nursingmastery.com/pay/new-york/medical-surgical
-- https://www.nursingmastery.com/pay/new-york/pediatric
-- https://www.nursingmastery.com/pay/new-york/travel
-- https://www.nursingmastery.com/pay/north-carolina
-- https://www.nursingmastery.com/pay/north-dakota
-- https://www.nursingmastery.com/pay/offer
-- https://www.nursingmastery.com/pay/ohio
-- https://www.nursingmastery.com/pay/oklahoma
-- https://www.nursingmastery.com/pay/oregon
-- https://www.nursingmastery.com/pay/pennsylvania
-- https://www.nursingmastery.com/pay/puerto-rico
-- https://www.nursingmastery.com/pay/rhode-island
-- https://www.nursingmastery.com/pay/south-carolina
-- https://www.nursingmastery.com/pay/south-dakota
-- [Highest-paying nursing specialties — Anesthesiology leads at $269,724 - Nursing Mastery](https://www.nursingmastery.com/pay/specialties) — Every nursing specialty ranked by what employers are actually offering right now, read from 3,361 live postings that state pay. Not survey averages — posted offers.
-- https://www.nursingmastery.com/pay/specialty/acute-care
-- https://www.nursingmastery.com/pay/specialty/addiction-medicine
-- https://www.nursingmastery.com/pay/specialty/admissions
-- https://www.nursingmastery.com/pay/specialty/aesthetics
-- https://www.nursingmastery.com/pay/specialty/ambulatory
-- https://www.nursingmastery.com/pay/specialty/ambulatory-care
-- https://www.nursingmastery.com/pay/specialty/ambulatory-surgery
-- https://www.nursingmastery.com/pay/specialty/anesthesiology
-- https://www.nursingmastery.com/pay/specialty/assisted-living
-- https://www.nursingmastery.com/pay/specialty/behavioral-health
-- https://www.nursingmastery.com/pay/specialty/business-consulting-and-services-it-services-and-it-consulting-and-professional-training-and-coaching
-- https://www.nursingmastery.com/pay/specialty/camp
-- https://www.nursingmastery.com/pay/specialty/cardiac
-- https://www.nursingmastery.com/pay/specialty/cardiac-care
-- https://www.nursingmastery.com/pay/specialty/cardiac-cath-lab
-- https://www.nursingmastery.com/pay/specialty/cardiology
-- https://www.nursingmastery.com/pay/specialty/cardiothoracic
-- https://www.nursingmastery.com/pay/specialty/cardiovascular
-- https://www.nursingmastery.com/pay/specialty/case-management
-- https://www.nursingmastery.com/pay/specialty/case-management-social-work
-- https://www.nursingmastery.com/pay/specialty/cath-lab
-- https://www.nursingmastery.com/pay/specialty/ccu
-- https://www.nursingmastery.com/pay/specialty/chemotherapy
-- https://www.nursingmastery.com/pay/specialty/chronic-disease-management
-- https://www.nursingmastery.com/pay/specialty/clinical-documentation
-- https://www.nursingmastery.com/pay/specialty/clinical-research
-- https://www.nursingmastery.com/pay/specialty/community-health
-- https://www.nursingmastery.com/pay/specialty/community-living-center
-- https://www.nursingmastery.com/pay/specialty/correctional
-- https://www.nursingmastery.com/pay/specialty/correctional-nursing
-- https://www.nursingmastery.com/pay/specialty/corrections
-- https://www.nursingmastery.com/pay/specialty/critical-and-intensive-care
-- https://www.nursingmastery.com/pay/specialty/cvicu
-- https://www.nursingmastery.com/pay/specialty/dementia-care
-- https://www.nursingmastery.com/pay/specialty/dermatology
-- https://www.nursingmastery.com/pay/specialty/developmental-disabilities
-- https://www.nursingmastery.com/pay/specialty/dialysis
-- https://www.nursingmastery.com/pay/specialty/ed
-- https://www.nursingmastery.com/pay/specialty/education-staff-development
-- https://www.nursingmastery.com/pay/specialty/elder-care
-- https://www.nursingmastery.com/pay/specialty/electrophysiology
-- https://www.nursingmastery.com/pay/specialty/emergency
-- https://www.nursingmastery.com/pay/specialty/emergency-department
-- https://www.nursingmastery.com/pay/specialty/emergency-medicine
-- https://www.nursingmastery.com/pay/specialty/emergency-room
-- https://www.nursingmastery.com/pay/specialty/emergency-trauma
-- https://www.nursingmastery.com/pay/specialty/end-of-life-care
-- https://www.nursingmastery.com/pay/specialty/endoscopy
-- https://www.nursingmastery.com/pay/specialty/er
-- https://www.nursingmastery.com/pay/specialty/family-medicine
-- https://www.nursingmastery.com/pay/specialty/fertility
-- https://www.nursingmastery.com/pay/specialty/float-pool
-- https://www.nursingmastery.com/pay/specialty/forensic-nursing
-- https://www.nursingmastery.com/pay/specialty/gastroenterology
-- https://www.nursingmastery.com/pay/specialty/general-surgery
-- https://www.nursingmastery.com/pay/specialty/geriatric
-- https://www.nursingmastery.com/pay/specialty/geriatric-care
-- https://www.nursingmastery.com/pay/specialty/government-administration
-- https://www.nursingmastery.com/pay/specialty/health-and-human-services
-- https://www.nursingmastery.com/pay/specialty/hematology
-- https://www.nursingmastery.com/pay/specialty/hemodialysis
-- https://www.nursingmastery.com/pay/specialty/higher-education
-- https://www.nursingmastery.com/pay/specialty/home-care
-- https://www.nursingmastery.com/pay/specialty/home-health
-- https://www.nursingmastery.com/pay/specialty/hospice
-- https://www.nursingmastery.com/pay/specialty/hospice-and-palliative-medicine
-- https://www.nursingmastery.com/pay/specialty/hospital-medicine
-- https://www.nursingmastery.com/pay/specialty/hospitals-and-health-care
-- https://www.nursingmastery.com/pay/specialty/icu
-- https://www.nursingmastery.com/pay/specialty/infection-control
-- https://www.nursingmastery.com/pay/specialty/infection-prevention
-- https://www.nursingmastery.com/pay/specialty/infectious-disease
-- https://www.nursingmastery.com/pay/specialty/infusion
-- https://www.nursingmastery.com/pay/specialty/infusion-therapy
-- https://www.nursingmastery.com/pay/specialty/inpatient
-- https://www.nursingmastery.com/pay/specialty/insurance
-- https://www.nursingmastery.com/pay/specialty/intensive-care
-- https://www.nursingmastery.com/pay/specialty/internal-medicine
-- https://www.nursingmastery.com/pay/specialty/internet-publishing
-- https://www.nursingmastery.com/pay/specialty/interventional-cardiology
-- https://www.nursingmastery.com/pay/specialty/interventional-radiology
-- https://www.nursingmastery.com/pay/specialty/it-services-and-it-consulting
-- https://www.nursingmastery.com/pay/specialty/iv-therapy
-- https://www.nursingmastery.com/pay/specialty/labor-and-delivery
-- https://www.nursingmastery.com/pay/specialty/long-term-care
-- https://www.nursingmastery.com/pay/specialty/long-term-care-skilled-nursing
-- https://www.nursingmastery.com/pay/specialty/low-acuity
-- https://www.nursingmastery.com/pay/specialty/ltc
-- https://www.nursingmastery.com/pay/specialty/mds-coordinator
-- https://www.nursingmastery.com/pay/specialty/med-surg
-- https://www.nursingmastery.com/pay/specialty/medical
-- https://www.nursingmastery.com/pay/specialty/medical-practices
-- https://www.nursingmastery.com/pay/specialty/medical-surgical
-- https://www.nursingmastery.com/pay/specialty/memory-care
-- https://www.nursingmastery.com/pay/specialty/mental-health
-- https://www.nursingmastery.com/pay/specialty/mental-health-care
-- https://www.nursingmastery.com/pay/specialty/micu
-- https://www.nursingmastery.com/pay/specialty/military
-- https://www.nursingmastery.com/pay/specialty/neonatal
-- https://www.nursingmastery.com/pay/specialty/neonatology
-- https://www.nursingmastery.com/pay/specialty/nephrology
-- https://www.nursingmastery.com/pay/specialty/neuro
-- https://www.nursingmastery.com/pay/specialty/neurocritical-care
-- https://www.nursingmastery.com/pay/specialty/neurology
-- https://www.nursingmastery.com/pay/specialty/neuroscience
-- https://www.nursingmastery.com/pay/specialty/neurosurgery
-- https://www.nursingmastery.com/pay/specialty/nicu
-- https://www.nursingmastery.com/pay/specialty/non-profit-organizations
-- https://www.nursingmastery.com/pay/specialty/nursing-education
-- https://www.nursingmastery.com/pay/specialty/nursing-management-admin
-- https://www.nursingmastery.com/pay/specialty/ob-gyn
-- https://www.nursingmastery.com/pay/specialty/observation
-- https://www.nursingmastery.com/pay/specialty/obstetrics
-- https://www.nursingmastery.com/pay/specialty/occupational-health
-- https://www.nursingmastery.com/pay/specialty/oncology
-- https://www.nursingmastery.com/pay/specialty/operating-room
-- https://www.nursingmastery.com/pay/specialty/ophthalmology
-- https://www.nursingmastery.com/pay/specialty/or
-- https://www.nursingmastery.com/pay/specialty/orthopedic
-- https://www.nursingmastery.com/pay/specialty/orthopedics
-- https://www.nursingmastery.com/pay/specialty/outpatient
-- https://www.nursingmastery.com/pay/specialty/outpatient-mental-health
-- https://www.nursingmastery.com/pay/specialty/outpatient-surgery
-- https://www.nursingmastery.com/pay/specialty/pacu
-- https://www.nursingmastery.com/pay/specialty/pain-management
-- https://www.nursingmastery.com/pay/specialty/pain-medicine
-- https://www.nursingmastery.com/pay/specialty/palliative-care
-- https://www.nursingmastery.com/pay/specialty/palliative-medicine
-- https://www.nursingmastery.com/pay/specialty/pcu
-- https://www.nursingmastery.com/pay/specialty/pediatric
-- https://www.nursingmastery.com/pay/specialty/perioperative
-- https://www.nursingmastery.com/pay/specialty/perioperative-care
-- https://www.nursingmastery.com/pay/specialty/peritoneal-dialysis
-- https://www.nursingmastery.com/pay/specialty/picu
-- https://www.nursingmastery.com/pay/specialty/plastic-surgery
-- https://www.nursingmastery.com/pay/specialty/podiatry
-- https://www.nursingmastery.com/pay/specialty/post-acute-care
-- https://www.nursingmastery.com/pay/specialty/postpartum
-- https://www.nursingmastery.com/pay/specialty/pre-op
-- https://www.nursingmastery.com/pay/specialty/preop
-- https://www.nursingmastery.com/pay/specialty/primary-care
-- https://www.nursingmastery.com/pay/specialty/private-duty
-- https://www.nursingmastery.com/pay/specialty/private-duty-nursing
-- https://www.nursingmastery.com/pay/specialty/progressive-care
-- https://www.nursingmastery.com/pay/specialty/progressive-care-unit
-- https://www.nursingmastery.com/pay/specialty/psychiatric
-- https://www.nursingmastery.com/pay/specialty/psychiatry
-- https://www.nursingmastery.com/pay/specialty/public-health
-- https://www.nursingmastery.com/pay/specialty/pulmonary
-- https://www.nursingmastery.com/pay/specialty/pulmonary-respiratory
-- https://www.nursingmastery.com/pay/specialty/pulmonology
-- https://www.nursingmastery.com/pay/specialty/radiology
-- https://www.nursingmastery.com/pay/specialty/recovery
-- https://www.nursingmastery.com/pay/specialty/rehab
-- https://www.nursingmastery.com/pay/specialty/rehabilitation
-- https://www.nursingmastery.com/pay/specialty/reproductive-endocrinology-and-infertility
-- https://www.nursingmastery.com/pay/specialty/research
-- https://www.nursingmastery.com/pay/specialty/research-services
-- https://www.nursingmastery.com/pay/specialty/rheumatology
-- https://www.nursingmastery.com/pay/specialty/school-nursing
-- https://www.nursingmastery.com/pay/specialty/senior-care
-- https://www.nursingmastery.com/pay/specialty/skilled-nursing
-- https://www.nursingmastery.com/pay/specialty/skilled-nursing-facility
-- https://www.nursingmastery.com/pay/specialty/spectator-sports-software-development-and-information-services
-- https://www.nursingmastery.com/pay/specialty/staffing-and-recruiting
-- https://www.nursingmastery.com/pay/specialty/step-down
-- https://www.nursingmastery.com/pay/specialty/stepdown
-- https://www.nursingmastery.com/pay/specialty/stroke
-- https://www.nursingmastery.com/pay/specialty/substance-abuse
-- https://www.nursingmastery.com/pay/specialty/surgery
-- https://www.nursingmastery.com/pay/specialty/surgical
-- https://www.nursingmastery.com/pay/specialty/surgical-nursing
-- https://www.nursingmastery.com/pay/specialty/surgical-services
-- https://www.nursingmastery.com/pay/specialty/telehealth
-- https://www.nursingmastery.com/pay/specialty/telemetry
-- https://www.nursingmastery.com/pay/specialty/tracheostomy-care
-- https://www.nursingmastery.com/pay/specialty/transplant
-- https://www.nursingmastery.com/pay/specialty/trauma
-- https://www.nursingmastery.com/pay/specialty/trauma-medicine
-- https://www.nursingmastery.com/pay/specialty/travel
-- https://www.nursingmastery.com/pay/specialty/triage
-- https://www.nursingmastery.com/pay/specialty/urgent-care
-- https://www.nursingmastery.com/pay/specialty/urology
-- https://www.nursingmastery.com/pay/specialty/utilization-management
-- https://www.nursingmastery.com/pay/specialty/utilization-review
-- https://www.nursingmastery.com/pay/specialty/vascular
-- https://www.nursingmastery.com/pay/specialty/vascular-access
-- https://www.nursingmastery.com/pay/specialty/wellness-and-fitness-services
-- https://www.nursingmastery.com/pay/specialty/wellness-and-fitness-services-hospitals-and-health-care-and-medical-practices
-- https://www.nursingmastery.com/pay/specialty/wireless-services-telecommunications-and-communications-equipment-manufacturing
-- https://www.nursingmastery.com/pay/specialty/women-s-health
-- https://www.nursingmastery.com/pay/specialty/wound-care
-- https://www.nursingmastery.com/pay/tennessee
-- https://www.nursingmastery.com/pay/texas
-- https://www.nursingmastery.com/pay/utah
-- https://www.nursingmastery.com/pay/vermont
-- https://www.nursingmastery.com/pay/virginia
-- https://www.nursingmastery.com/pay/washington
-- https://www.nursingmastery.com/pay/west-virginia
-- https://www.nursingmastery.com/pay/wisconsin
-- https://www.nursingmastery.com/pay/wyoming
+- https://www.nursingmastery.com/pay/arkansas
+- https://www.nursingmastery.com/pay/alabama
+- https://www.nursingmastery.com/pay/kansas
+- and 1971 more
 
-## community (59 pages)
+## for-employers (1413 pages)
 
-- [Community - Nursing Mastery](https://www.nursingmastery.com/community) — The questions nurses ask when they can’t ask on the unit — shifts, pay, specialties, the next move.
-- https://www.nursingmastery.com/community/threads/0052f21f-16f3-4e5d-b115-d394f65ca55b
-- https://www.nursingmastery.com/community/threads/01bee937-2797-4ef6-a209-d3d129b201b2
-- https://www.nursingmastery.com/community/threads/07fa7f63-6b5c-4f43-a597-150a17a9c7c6
-- https://www.nursingmastery.com/community/threads/11dae58b-ae6b-4bae-aab5-75f336aa9dfc
-- https://www.nursingmastery.com/community/threads/13af1623-0bab-4a29-9890-3b90d03cc384
-- https://www.nursingmastery.com/community/threads/258f1596-2140-486b-bf17-c7be4394fe4f
-- https://www.nursingmastery.com/community/threads/2a75f042-f442-4b70-b96c-51d5994a2f8c
-- https://www.nursingmastery.com/community/threads/2d5e377a-23c9-4a31-ac7b-3e7e493e7ab0
-- https://www.nursingmastery.com/community/threads/33bca30a-8124-40e4-bf93-900a85cf1356
-- https://www.nursingmastery.com/community/threads/34d18314-cfa0-411c-9389-3755a8cb1d99
-- https://www.nursingmastery.com/community/threads/394dce92-5cff-4b1e-bd12-ea50e4bbdfa7
-- https://www.nursingmastery.com/community/threads/3aac215a-486c-4a33-a7c2-763af1e711a7
-- https://www.nursingmastery.com/community/threads/3bc450c5-7d6f-47e1-9ffc-e090397d60c3
-- https://www.nursingmastery.com/community/threads/403e1a51-48ea-4d50-937c-c285629dfdec
-- https://www.nursingmastery.com/community/threads/459a4ff2-799c-49a1-9834-fd5f76be8aa2
-- https://www.nursingmastery.com/community/threads/47b8a77b-3153-4a92-8e15-b5a754933908
-- https://www.nursingmastery.com/community/threads/4b978629-ef9b-4a86-b06e-404c6af58775
-- https://www.nursingmastery.com/community/threads/52a6cc58-c097-4265-8101-bc172ff06918
-- https://www.nursingmastery.com/community/threads/583e270e-41c4-4ae2-b1af-f95f81806412
-- https://www.nursingmastery.com/community/threads/5947d007-cf48-4f20-a400-d6c4026f5452
-- https://www.nursingmastery.com/community/threads/630e242d-c6d0-4288-b0f3-21932dc4a7d6
-- https://www.nursingmastery.com/community/threads/65f9f0a0-9202-41ff-83ac-63186021c19b
-- https://www.nursingmastery.com/community/threads/6ac48ea5-791c-4a6b-beb6-e6051d404c3c
-- https://www.nursingmastery.com/community/threads/7089d6ee-814e-4f15-a647-d8fa4b404dcf
-- https://www.nursingmastery.com/community/threads/76430267-d72d-4c18-8582-379f72e92857
-- https://www.nursingmastery.com/community/threads/76b18eae-d928-4d51-8cad-12e5fcb47e02
-- https://www.nursingmastery.com/community/threads/819e00ab-a065-44bb-b5f7-50cf7e06d10f
-- https://www.nursingmastery.com/community/threads/81e7cc25-cd81-40e5-9cc9-dcad82192170
-- https://www.nursingmastery.com/community/threads/87e3ec1a-88b2-4dba-baaf-546a1b58a923
-- https://www.nursingmastery.com/community/threads/924806bd-e643-47fd-8ffd-67329797b152
-- https://www.nursingmastery.com/community/threads/9264b06e-8112-49b7-851d-19278a6f4954
-- https://www.nursingmastery.com/community/threads/9280d7ad-a87e-42b3-9df2-3b8b3ac7e308
-- https://www.nursingmastery.com/community/threads/974a371e-6516-410c-97b7-92191a9c9877
-- https://www.nursingmastery.com/community/threads/99778788-dee2-4da4-ade6-6a55ee7f976f
-- https://www.nursingmastery.com/community/threads/9998673d-e1f4-4e4f-a2d8-86b32dec3af4
-- https://www.nursingmastery.com/community/threads/99e041ce-c3d5-484a-93cc-5474f42f80a5
-- https://www.nursingmastery.com/community/threads/9b48658c-b49f-4400-8ead-2085b8e62dca
-- https://www.nursingmastery.com/community/threads/9c1d2191-a079-4841-9291-d1770b635d5b
-- https://www.nursingmastery.com/community/threads/9cf3c2f3-b6cc-49ad-90a5-758e1553b4c5
-- https://www.nursingmastery.com/community/threads/9d981752-d773-4d52-a1c5-0f1f1f1baa89
-- https://www.nursingmastery.com/community/threads/a12f5a2f-51b2-4642-983d-ac5fe79e0287
-- https://www.nursingmastery.com/community/threads/acf4dc14-bade-42d1-9076-80ab8b64fbaa
-- https://www.nursingmastery.com/community/threads/b4666bc5-bc88-496f-83eb-6e58de715158
-- https://www.nursingmastery.com/community/threads/bf9ae073-77ad-43ab-ab05-513f29793506
-- https://www.nursingmastery.com/community/threads/c03f6ea7-58ca-4b4b-92c4-8ebb25e6968b
-- https://www.nursingmastery.com/community/threads/c27bc399-461e-4b00-9212-0ff9eba0924d
-- https://www.nursingmastery.com/community/threads/c6477f3a-43b7-4b30-a920-c160acda1fe4
-- https://www.nursingmastery.com/community/threads/c7d7e586-ddc8-4643-bb38-3c3ef78e8c01
-- https://www.nursingmastery.com/community/threads/c866ab19-48a7-4502-b0c8-d6d5a82e40bc
-- https://www.nursingmastery.com/community/threads/c9cfd671-9be7-4c29-94e5-d81ccca71d18
-- https://www.nursingmastery.com/community/threads/ca59bf00-149f-4e31-b3e6-4e8f884f710a
-- https://www.nursingmastery.com/community/threads/ce9e223b-2b1f-4211-acdc-91d64b09a0e9
-- https://www.nursingmastery.com/community/threads/d1548166-cfd2-4467-997b-e379d92b0820
-- https://www.nursingmastery.com/community/threads/d75b05d5-8232-4ce5-b1b8-37ad581e998e
-- https://www.nursingmastery.com/community/threads/dbdb616d-23f4-43fe-91f6-a82f8e38d5b7
-- https://www.nursingmastery.com/community/threads/dc811cb9-bf6d-4473-912e-33fdd8d8c6e3
-- https://www.nursingmastery.com/community/threads/e45748de-ecaf-4827-b24f-23180dacde1a
-- https://www.nursingmastery.com/community/threads/fc6cfe1c-bd00-4464-a7b1-34b61933e0f2
+- https://www.nursingmastery.com/for-employers
+- https://www.nursingmastery.com/for-employers/compare
+- https://www.nursingmastery.com/for-employers/how-it-works
+- https://www.nursingmastery.com/for-employers/hiring-systems
+- https://www.nursingmastery.com/for-employers/open-to-offers
+- https://www.nursingmastery.com/for-employers/hire
+- https://www.nursingmastery.com/for-employers/plans
+- https://www.nursingmastery.com/for-employers/sponsor
+- https://www.nursingmastery.com/for-employers/for/outpatient
+- https://www.nursingmastery.com/for-employers/for/home-health-hospice
+- https://www.nursingmastery.com/for-employers/for/behavioral-health
+- https://www.nursingmastery.com/for-employers/for/telehealth-np
+- https://www.nursingmastery.com/for-employers/for/per-diem
+- https://www.nursingmastery.com/for-employers/kinds/school-nursing
+- https://www.nursingmastery.com/for-employers/kinds/long-term-care-lpn
+- https://www.nursingmastery.com/for-employers/kinds/remote-case-management
+- https://www.nursingmastery.com/for-employers/kinds/virtual-nursing
+- https://www.nursingmastery.com/for-employers/kinds/side-gigs
+- https://www.nursingmastery.com/for-employers/kinds/part-time
+- https://www.nursingmastery.com/for-employers/kinds/weekends-only
+- https://www.nursingmastery.com/for-employers/kinds/tuition-reimbursement
+- https://www.nursingmastery.com/for-employers/kinds/fresh-start
+- https://www.nursingmastery.com/for-employers/kinds/weight-loss-hormone-care
+- https://www.nursingmastery.com/for-employers/kinds/clinical-research
+- https://www.nursingmastery.com/for-employers/kinds/aesthetics
+- https://www.nursingmastery.com/for-employers/kinds/infusion-therapy
+- https://www.nursingmastery.com/for-employers/kinds/urgent-care
+- https://www.nursingmastery.com/for-employers/kinds/dialysis
+- https://www.nursingmastery.com/for-employers/kinds/clinics
+- https://www.nursingmastery.com/for-employers/kinds/legal-nurse-consultant
+- https://www.nursingmastery.com/for-employers/kinds/hedis-chart-review
+- https://www.nursingmastery.com/for-employers/kinds/clinical-instructor
+- https://www.nursingmastery.com/for-employers/kinds/camp-seasonal
+- https://www.nursingmastery.com/for-employers/kinds/forensic-sane-nurse
+- https://www.nursingmastery.com/for-employers/kinds/fertility-ivf-nurse
+- https://www.nursingmastery.com/for-employers/kinds/wound-ostomy-nurse
+- https://www.nursingmastery.com/for-employers/kinds/humanitarian-mission-nurse
+- https://www.nursingmastery.com/for-employers/kinds/holistic-functional-nurse
+- https://www.nursingmastery.com/for-employers/hire/california
+- https://www.nursingmastery.com/for-employers/hire/oregon
+- https://www.nursingmastery.com/for-employers/hire/washington
+- https://www.nursingmastery.com/for-employers/hire/massachusetts
+- https://www.nursingmastery.com/for-employers/hire/nevada
+- https://www.nursingmastery.com/for-employers/hire/district-of-columbia
+- https://www.nursingmastery.com/for-employers/hire/hawaii
+- https://www.nursingmastery.com/for-employers/hire/alaska
+- https://www.nursingmastery.com/for-employers/hire/new-york
+- https://www.nursingmastery.com/for-employers/hire/connecticut
+- https://www.nursingmastery.com/for-employers/hire/new-mexico
+- https://www.nursingmastery.com/for-employers/hire/new-jersey
+- https://www.nursingmastery.com/for-employers/hire/rhode-island
+- https://www.nursingmastery.com/for-employers/hire/minnesota
+- https://www.nursingmastery.com/for-employers/hire/maryland
+- https://www.nursingmastery.com/for-employers/hire/vermont
+- https://www.nursingmastery.com/for-employers/hire/colorado
+- https://www.nursingmastery.com/for-employers/hire/arizona
+- https://www.nursingmastery.com/for-employers/hire/wyoming
+- https://www.nursingmastery.com/for-employers/hire/new-hampshire
+- https://www.nursingmastery.com/for-employers/hire/virginia
+- https://www.nursingmastery.com/for-employers/hire/illinois
+- and 1353 more
 
-## licensure (54 pages)
+## residencies (1124 pages)
 
-- [Nursing License Planner — License Move Brief for RNs and NPs - Nursing Mastery](https://www.nursingmastery.com/licensure) — Plan a new-grad, RN, or NP license move across states. Get a License Move Brief with authority layers, three next actions, official NCSBN sources, honest unknowns, and destination jobs.
+- https://www.nursingmastery.com/residencies
+- https://www.nursingmastery.com/residencies/arizona
+- https://www.nursingmastery.com/residencies/arizona/phoenix
+- https://www.nursingmastery.com/residencies/california
+- https://www.nursingmastery.com/residencies/california/bay-area
+- https://www.nursingmastery.com/residencies/colorado
+- https://www.nursingmastery.com/residencies/colorado/denver
+- https://www.nursingmastery.com/residencies/florida
+- https://www.nursingmastery.com/residencies/georgia
+- https://www.nursingmastery.com/residencies/illinois
+- https://www.nursingmastery.com/residencies/illinois/chicago
+- https://www.nursingmastery.com/residencies/iowa
+- https://www.nursingmastery.com/residencies/kansas
+- https://www.nursingmastery.com/residencies/maryland
+- https://www.nursingmastery.com/residencies/montana
+- https://www.nursingmastery.com/residencies/nebraska
+- https://www.nursingmastery.com/residencies/nevada
+- https://www.nursingmastery.com/residencies/north-carolina
+- https://www.nursingmastery.com/residencies/north-dakota
+- https://www.nursingmastery.com/residencies/oregon
+- https://www.nursingmastery.com/residencies/pennsylvania
+- https://www.nursingmastery.com/residencies/south-carolina
+- https://www.nursingmastery.com/residencies/tennessee
+- https://www.nursingmastery.com/residencies/texas
+- https://www.nursingmastery.com/residencies/utah
+- https://www.nursingmastery.com/residencies/washington
+- https://www.nursingmastery.com/residencies/washington/seattle
+- https://www.nursingmastery.com/residencies/wisconsin
+- https://www.nursingmastery.com/residencies/programs/jackson-madison-county-general-hospital-district/nurse-residency-program
+- https://www.nursingmastery.com/residencies/programs/veterans-health-administration/southern-nevada-post-baccalaureate-rn-residency
+- https://www.nursingmastery.com/residencies/programs/dayton-children-s-hospital/nurse-externship-program
+- https://www.nursingmastery.com/residencies/programs/vanderbilt-health/vumc-nurse-residency-program
+- https://www.nursingmastery.com/residencies/programs/vanderbilt-university-medical-center/vanderbilt-nurse-residency-program
+- https://www.nursingmastery.com/residencies/programs/eisenhower-health/coeta-and-donald-barker-foundation-nurse-residency-program
+- https://www.nursingmastery.com/residencies/programs/medical-university-of-south-carolina/transition-in-nursing-practice-residency-program
+- https://www.nursingmastery.com/residencies/programs/chi/commonspirit-health-national-nurse-residency-program-at-chi
+- https://www.nursingmastery.com/residencies/programs/commonspirit-health/chi-health-iowa-and-nebraska-national-nurse-residency-program
+- https://www.nursingmastery.com/residencies/programs/baptist-health-jacksonville/new-graduate-nurse-residency-program
+- https://www.nursingmastery.com/residencies/programs/commonspirit-health/chi-st-alexius-north-dakota-national-nurse-residency-program
+- https://www.nursingmastery.com/residencies/programs/franciscan-health/student-nurse-externship
+- https://www.nursingmastery.com/residencies/programs/holy-rosary-healthcare/nurse-residency-program
+- https://www.nursingmastery.com/residencies/programs/intermountain-health/nurse-residency-program
+- https://www.nursingmastery.com/residencies/programs/adventhealth/greater-daytona-nurse-residency
+- https://www.nursingmastery.com/residencies/programs/adventhealth/lake-county-nurse-residency
+- https://www.nursingmastery.com/residencies/programs/ucsf/ucsf-cancer-services-advance-practice-provider-app-fellowship
+- https://www.nursingmastery.com/residencies/programs/atrium-health/advanced-practice-provider-fellowship
+- https://www.nursingmastery.com/residencies/programs/advocate-aurora-health/new-graduate-rn-residency-program
+- https://www.nursingmastery.com/residencies/programs/atrium-health/georgia-macon-new-graduate-rn-residency-programs
+- https://www.nursingmastery.com/residencies/programs/atrium-health/greater-charlotte-region-new-graduate-rn-residency-programs
+- https://www.nursingmastery.com/residencies/programs/atrium-health/piedmont-triad-region-new-graduate-rn-residency-programs
+- https://www.nursingmastery.com/residencies/programs/university-of-arkansas-system/university-of-arkansas-for-medical-sciences-inpatient-transition-to-practice-new
+- https://www.nursingmastery.com/residencies/programs/atrium-health-advocate-health/advanced-practice-provider-fellowship
+- https://www.nursingmastery.com/residencies/programs/advocate-health-care/illinois-new-graduate-nurse-residency
+- https://www.nursingmastery.com/residencies/programs/baptist-health/new-grad-residency
+- https://www.nursingmastery.com/residencies/programs/care-new-england-health-system/new-graduate-nursing-residency-program
+- https://www.nursingmastery.com/residencies/programs/dartmouth-hitchcock-health/nurse-residency-program
+- https://www.nursingmastery.com/residencies/programs/essentia-health/nurse-residency-program
+- https://www.nursingmastery.com/residencies/programs/finger-lakes-health/medical-surgical-nursing-residency-program
+- https://www.nursingmastery.com/residencies/programs/johns-hopkins-hospital/gastroenterology-nurse-practitioner-fellowship-program
+- https://www.nursingmastery.com/residencies/programs/norton-healthcare/student-nurse-apprenticeship-program
+- and 1064 more
+
+## employers (500 pages)
+
+- https://www.nursingmastery.com/employers
+- https://www.nursingmastery.com/employers/jersey-shore-university-medical-center
+- https://www.nursingmastery.com/employers/st-francis-medical-center
+- https://www.nursingmastery.com/employers/olympia-fields-hospital
+- https://www.nursingmastery.com/employers/shasta-regional-medical-center
+- https://www.nursingmastery.com/employers/riverview-regional-medical-center
+- https://www.nursingmastery.com/employers/grady-memorial-hospital
+- https://www.nursingmastery.com/employers/landmark-medical-center
+- https://www.nursingmastery.com/employers/resurrection-medical-center
+- https://www.nursingmastery.com/employers/mercy-medical-center
+- https://www.nursingmastery.com/employers/100-greater-baltimore-medical-center-inc
+- https://www.nursingmastery.com/employers/baptist-medical-center-south
+- https://www.nursingmastery.com/employers/ccmc-camden-clark-medical-center
+- https://www.nursingmastery.com/employers/lake-charles-memorial-health-system
+- https://www.nursingmastery.com/employers/st-clare-s-denville
+- https://www.nursingmastery.com/employers/wmch-weirton-medical-center
+- https://www.nursingmastery.com/employers/st-joseph-medical-center
+- https://www.nursingmastery.com/employers/ou-medical-center
+- https://www.nursingmastery.com/employers/st-mary-s-hospital-kankakee
+- https://www.nursingmastery.com/employers/harlingen-medical-center
+- https://www.nursingmastery.com/employers/mission-regional-medical-center
+- https://www.nursingmastery.com/employers/newark-wayne-community-hospital-demay
+- https://www.nursingmastery.com/employers/slels-saint-luke-s-east-hospital
+- https://www.nursingmastery.com/employers/101-shady-grove-medical-center
+- https://www.nursingmastery.com/employers/omc-olathe-medical-center-inc
+- https://www.nursingmastery.com/employers/baylor-st-luke-s-medical-center
+- https://www.nursingmastery.com/employers/kingman-regional-medical-center
+- https://www.nursingmastery.com/employers/garden-grove-hospital-medical-center
+- https://www.nursingmastery.com/employers/mission-hospital
+- https://www.nursingmastery.com/employers/paulding-medical-center-inc
+- https://www.nursingmastery.com/employers/sacred-heart-health-services
+- https://www.nursingmastery.com/employers/tucson-medical-center
+- https://www.nursingmastery.com/employers/douglas-hospital-inc
+- https://www.nursingmastery.com/employers/methodist-hospital
+- https://www.nursingmastery.com/employers/shore-medical-center
+- https://www.nursingmastery.com/employers/encino-hospital-medical-center
+- https://www.nursingmastery.com/employers/saint-joseph-hospital-elgin
+- https://www.nursingmastery.com/employers/slidell-memorial-hospital
+- https://www.nursingmastery.com/employers/broadlawns-medical-center
+- https://www.nursingmastery.com/employers/henrico-doctors-hospital
+- https://www.nursingmastery.com/employers/west-georgia-medical-center-inc
+- https://www.nursingmastery.com/employers/102-white-oak-medical-center
+- https://www.nursingmastery.com/employers/denver-health
+- https://www.nursingmastery.com/employers/st-clare-s-dover
+- https://www.nursingmastery.com/employers/sentara-northern-virginia-medical-center-legal-name-potomac-hospital-corporation-of-prince-william
+- https://www.nursingmastery.com/employers/eastern-idaho-regional-medical-center
+- https://www.nursingmastery.com/employers/swedish-hospital
+- https://www.nursingmastery.com/employers/bhn
+- https://www.nursingmastery.com/employers/redlands-community-hospital
+- https://www.nursingmastery.com/employers/hmh-carrier-clinic-inc
+- https://www.nursingmastery.com/employers/st-marys-hospital-and-medical-center-inc
+- https://www.nursingmastery.com/employers/la-palma-intercommunity-hospital
+- https://www.nursingmastery.com/employers/palisades-medical-center
+- https://www.nursingmastery.com/employers/renown-health
+- https://www.nursingmastery.com/employers/st-mary-s-medical-center
+- https://www.nursingmastery.com/employers/tristar-centennial-medical-center
+- https://www.nursingmastery.com/employers/medical-city-dallas
+- https://www.nursingmastery.com/employers/roxborough-memorial-hospital
+- https://www.nursingmastery.com/employers/doctors-hospital-of-augusta
+- https://www.nursingmastery.com/employers/frye-regional-medical-center
+- and 440 more
+
+## nursing-schools (399 pages)
+
+- https://www.nursingmastery.com/nursing-schools
+- https://www.nursingmastery.com/nursing-schools/california
+- https://www.nursingmastery.com/nursing-schools/california/allan-hancock-college
+- https://www.nursingmastery.com/nursing-schools/california/american-career-college
+- https://www.nursingmastery.com/nursing-schools/california/american-river-college
+- https://www.nursingmastery.com/nursing-schools/california/american-university-of-health-sciences
+- https://www.nursingmastery.com/nursing-schools/california/angeles-university
+- https://www.nursingmastery.com/nursing-schools/california/antelope-valley-college
+- https://www.nursingmastery.com/nursing-schools/california/arizona-college
+- https://www.nursingmastery.com/nursing-schools/california/azusa-pacific-university
+- https://www.nursingmastery.com/nursing-schools/california/bakersfield-college
+- https://www.nursingmastery.com/nursing-schools/california/biola-university
+- https://www.nursingmastery.com/nursing-schools/california/butte-college
+- https://www.nursingmastery.com/nursing-schools/california/cabrillo-college
+- https://www.nursingmastery.com/nursing-schools/california/california-baptist-university
+- https://www.nursingmastery.com/nursing-schools/california/california-career-college
+- https://www.nursingmastery.com/nursing-schools/california/california-state-university-bakersfield
+- https://www.nursingmastery.com/nursing-schools/california/california-state-university-channel-islands
+- https://www.nursingmastery.com/nursing-schools/california/california-state-university-chico
+- https://www.nursingmastery.com/nursing-schools/california/california-state-university-east-bay
+- https://www.nursingmastery.com/nursing-schools/california/california-state-university-fresno
+- https://www.nursingmastery.com/nursing-schools/california/california-state-university-fullerton
+- https://www.nursingmastery.com/nursing-schools/california/california-state-university-long-beach
+- https://www.nursingmastery.com/nursing-schools/california/california-state-university-los-angeles
+- https://www.nursingmastery.com/nursing-schools/california/california-state-university-northridge
+- https://www.nursingmastery.com/nursing-schools/california/california-state-university-sacramento
+- https://www.nursingmastery.com/nursing-schools/california/california-state-university-san-bernardino
+- https://www.nursingmastery.com/nursing-schools/california/california-state-university-san-marcos
+- https://www.nursingmastery.com/nursing-schools/california/california-state-university-stanislaus
+- https://www.nursingmastery.com/nursing-schools/california/career-care-institute
+- https://www.nursingmastery.com/nursing-schools/california/carrington-college-sacramento
+- https://www.nursingmastery.com/nursing-schools/california/carrington-college-visalia
+- https://www.nursingmastery.com/nursing-schools/california/cerritos-college
+- https://www.nursingmastery.com/nursing-schools/california/chabot-college
+- https://www.nursingmastery.com/nursing-schools/california/chaffey-college
+- https://www.nursingmastery.com/nursing-schools/california/chamberlain-university-irwindale
+- https://www.nursingmastery.com/nursing-schools/california/chamberlain-university-rancho-cordova
+- https://www.nursingmastery.com/nursing-schools/california/charles-drew-university
+- https://www.nursingmastery.com/nursing-schools/california/citrus-college
+- https://www.nursingmastery.com/nursing-schools/california/city-college-of-san-francisco
+- https://www.nursingmastery.com/nursing-schools/california/cni-college
+- https://www.nursingmastery.com/nursing-schools/california/college-of-marin
+- https://www.nursingmastery.com/nursing-schools/california/college-of-san-mateo
+- https://www.nursingmastery.com/nursing-schools/california/college-of-the-canyons
+- https://www.nursingmastery.com/nursing-schools/california/college-of-the-desert
+- https://www.nursingmastery.com/nursing-schools/california/college-of-the-redwoods
+- https://www.nursingmastery.com/nursing-schools/california/college-of-the-sequoias
+- https://www.nursingmastery.com/nursing-schools/california/compton-college
+- https://www.nursingmastery.com/nursing-schools/california/concordia-university-irvine
+- https://www.nursingmastery.com/nursing-schools/california/contra-costa-college
+- https://www.nursingmastery.com/nursing-schools/california/copper-mountain-college
+- https://www.nursingmastery.com/nursing-schools/california/cuesta-college
+- https://www.nursingmastery.com/nursing-schools/california/cypress-college
+- https://www.nursingmastery.com/nursing-schools/california/de-anza-college
+- https://www.nursingmastery.com/nursing-schools/california/dominican-university-of-california
+- https://www.nursingmastery.com/nursing-schools/california/east-los-angeles-college
+- https://www.nursingmastery.com/nursing-schools/california/el-camino-college
+- https://www.nursingmastery.com/nursing-schools/california/el-camino-college-compton-education-center
+- https://www.nursingmastery.com/nursing-schools/california/evergreen-valley-college
+- https://www.nursingmastery.com/nursing-schools/california/fresno-city-college
+- and 339 more
+
+## jobs (368 pages)
+
+- https://www.nursingmastery.com/jobs
+- https://www.nursingmastery.com/jobs/new-grad
+- https://www.nursingmastery.com/jobs/non-bedside
+- https://www.nursingmastery.com/jobs/remote
+- https://www.nursingmastery.com/jobs/lpn
+- https://www.nursingmastery.com/jobs/cna
+- https://www.nursingmastery.com/jobs/crna
+- https://www.nursingmastery.com/jobs/apply-one-profile
+- https://www.nursingmastery.com/jobs/kinds/inside/remote
+- https://www.nursingmastery.com/jobs/kinds/inside/flight-nurse
+- https://www.nursingmastery.com/jobs/kinds/inside/home-health
+- https://www.nursingmastery.com/jobs/kinds/inside/telehealth-np
+- https://www.nursingmastery.com/jobs/soft-nursing
+- https://www.nursingmastery.com/jobs/no-snf-lpn
+- https://www.nursingmastery.com/jobs/va-hospitals
+- https://www.nursingmastery.com/jobs/fpa-np
+- https://www.nursingmastery.com/jobs/high-real-pay
+- https://www.nursingmastery.com/jobs/childrens-hospitals
+- https://www.nursingmastery.com/jobs/critical-access-rural
+- https://www.nursingmastery.com/jobs/telehealth
+- https://www.nursingmastery.com/jobs/telehealth-np
+- https://www.nursingmastery.com/jobs/per-diem
+- https://www.nursingmastery.com/jobs/travel
+- https://www.nursingmastery.com/jobs/kinds/inside/dialysis
+- https://www.nursingmastery.com/jobs/kinds/inside/remote-case-management
+- https://www.nursingmastery.com/jobs/kinds/inside/utilization-review
+- https://www.nursingmastery.com/jobs/kinds/inside/outpatient-surgery
+- https://www.nursingmastery.com/jobs/kinds/inside/infusion-therapy
+- https://www.nursingmastery.com/jobs/kinds/inside/school-nursing
+- https://www.nursingmastery.com/jobs/kinds/inside/nursing-informatics
+- https://www.nursingmastery.com/jobs/kinds/inside/lpn-to-rn
+- https://www.nursingmastery.com/jobs/map
+- https://www.nursingmastery.com/jobs/kinds
+- https://www.nursingmastery.com/jobs/kinds/outpatient-surgery-infusion
+- https://www.nursingmastery.com/jobs/kinds/long-term-care-lpn
+- https://www.nursingmastery.com/jobs/kinds/remote-case-management
+- https://www.nursingmastery.com/jobs/kinds/virtual-nursing
+- https://www.nursingmastery.com/jobs/kinds/side-gigs
+- https://www.nursingmastery.com/jobs/kinds/part-time
+- https://www.nursingmastery.com/jobs/kinds/full-time
+- https://www.nursingmastery.com/jobs/kinds/weekends-only
+- https://www.nursingmastery.com/jobs/kinds/no-weekends
+- https://www.nursingmastery.com/jobs/kinds/tuition-reimbursement
+- https://www.nursingmastery.com/jobs/kinds/fresh-start
+- https://www.nursingmastery.com/jobs/kinds/urgent-care
+- https://www.nursingmastery.com/jobs/kinds/clinics
+- https://www.nursingmastery.com/jobs/kinds/nurse-externships
+- https://www.nursingmastery.com/jobs?location=Alabama
+- https://www.nursingmastery.com/jobs?location=Alaska
+- https://www.nursingmastery.com/jobs?location=Arizona
+- https://www.nursingmastery.com/jobs?location=Arkansas
+- https://www.nursingmastery.com/jobs?location=California
+- https://www.nursingmastery.com/jobs?location=Colorado
+- https://www.nursingmastery.com/jobs?location=Connecticut
+- https://www.nursingmastery.com/jobs?location=Delaware
+- https://www.nursingmastery.com/jobs?location=District+of+Columbia
+- https://www.nursingmastery.com/jobs?location=Florida
+- https://www.nursingmastery.com/jobs?location=Georgia
+- https://www.nursingmastery.com/jobs?location=Hawaii
+- https://www.nursingmastery.com/jobs?location=Idaho
+- and 308 more
+
+## specialties (348 pages)
+
+- https://www.nursingmastery.com/specialties/utilization-review
+- https://www.nursingmastery.com/specialties/nursing-informatics
+- https://www.nursingmastery.com/specialties
+- https://www.nursingmastery.com/specialties/icu
+- https://www.nursingmastery.com/specialties/emergency-room
+- https://www.nursingmastery.com/specialties/operating-room
+- https://www.nursingmastery.com/specialties/labor-and-delivery
+- https://www.nursingmastery.com/specialties/pediatrics
+- https://www.nursingmastery.com/specialties/nicu
+- https://www.nursingmastery.com/specialties/oncology
+- https://www.nursingmastery.com/specialties/cardiac
+- https://www.nursingmastery.com/specialties/telemetry
+- https://www.nursingmastery.com/specialties/psychiatric
+- https://www.nursingmastery.com/specialties/home-health
+- https://www.nursingmastery.com/specialties/hospice
+- https://www.nursingmastery.com/specialties/nurse-practitioner
+- https://www.nursingmastery.com/specialties/travel
+- https://www.nursingmastery.com/specialties/medical-surgical
+- https://www.nursingmastery.com/specialties/dialysis
+- https://www.nursingmastery.com/specialties/case-management
+- https://www.nursingmastery.com/specialties/telehealth
+- https://www.nursingmastery.com/specialties/psychiatric-nurse-practitioner
+- https://www.nursingmastery.com/specialties/aesthetics
+- https://www.nursingmastery.com/specialties/school-nurse
+- https://www.nursingmastery.com/specialties/public-health
+- https://www.nursingmastery.com/specialties/occupational-health
+- https://www.nursingmastery.com/specialties/corrections
+- https://www.nursingmastery.com/specialties/weight-loss
+- https://www.nursingmastery.com/specialties/hormone-longevity
+- https://www.nursingmastery.com/specialties/infusion
+- https://www.nursingmastery.com/specialties/clinical-research
+- https://www.nursingmastery.com/specialties/plasma-donation
+- https://www.nursingmastery.com/specialties/health-assessments
+- https://www.nursingmastery.com/specialties/remote-monitoring
+- https://www.nursingmastery.com/specialties/ai-training
+- https://www.nursingmastery.com/specialties/hedis-chart-review
+- https://www.nursingmastery.com/specialties/clinical-instructor
+- https://www.nursingmastery.com/specialties/legal-nurse-consultant
+- https://www.nursingmastery.com/specialties/camp-seasonal
+- https://www.nursingmastery.com/specialties/medical-writing
+- https://www.nursingmastery.com/specialties/volunteer-global
+- https://www.nursingmastery.com/specialties/flight-transport
+- https://www.nursingmastery.com/specialties/forensic-sane
+- https://www.nursingmastery.com/specialties/federal-military-ihs
+- https://www.nursingmastery.com/specialties/event-entertainment
+- https://www.nursingmastery.com/specialties/wound-ostomy
+- https://www.nursingmastery.com/specialties/fertility-ivf
+- https://www.nursingmastery.com/specialties/holistic-concierge
+- https://www.nursingmastery.com/specialties/nurse-manager
+- https://www.nursingmastery.com/specialties/charge-nurse
+- https://www.nursingmastery.com/specialties/director-of-nursing
+- https://www.nursingmastery.com/specialties/postpartum-mother-baby
+- https://www.nursingmastery.com/specialties/endoscopy-gi
+- https://www.nursingmastery.com/specialties/cath-lab
+- https://www.nursingmastery.com/specialties/pacu-preop
+- https://www.nursingmastery.com/specialties/interventional-radiology
+- https://www.nursingmastery.com/specialties/crna
+- https://www.nursingmastery.com/specialties/cnm
+- https://www.nursingmastery.com/specialties/cns
+- https://www.nursingmastery.com/specialties/hospital-educator
+- and 288 more
+
+## community (167 pages)
+
+- https://www.nursingmastery.com/community
+- https://www.nursingmastery.com/community/quotes
+- https://www.nursingmastery.com/community/threads/2224f487-3740-4125-948d-b52af77fa5e1
+- https://www.nursingmastery.com/community/threads/62fbe17e-8cdf-450e-b7a8-71233695cb23
+- https://www.nursingmastery.com/community/threads/3c581d6a-3d6f-485b-b92b-3782fd105487
+- https://www.nursingmastery.com/community/threads/586a9694-a660-467e-802b-ba53d7a5a546
+- https://www.nursingmastery.com/community/threads/e368b3c3-3057-42d1-9bb9-e8a5cfec3920
+- https://www.nursingmastery.com/community/threads/8b4445c6-ef9b-4e5c-a5c4-dc6553e4c89e
+- https://www.nursingmastery.com/community/threads/ff3155b5-d0ec-4a5b-8b14-9746fffd91c1
+- https://www.nursingmastery.com/community/threads/e4b5155b-498d-4a40-8951-c64d08f266f8
+- https://www.nursingmastery.com/community/threads/e432f755-47b6-4d11-900f-a984ac478962
+- https://www.nursingmastery.com/community/threads/486d0654-cd3a-4bc8-8f60-ec9d04881475
+- https://www.nursingmastery.com/community/threads/ebf8a456-007c-4cf6-b0df-f45fd32d8496
+- https://www.nursingmastery.com/community/threads/e0be7f2d-aed4-4705-bb28-3a96fc722ecd
+- https://www.nursingmastery.com/community/threads/32b6249e-a950-4f4e-b5a0-f618379f043e
+- https://www.nursingmastery.com/community/threads/c5b5ec97-6b43-47fd-9b9a-7c533a592028
+- https://www.nursingmastery.com/community/threads/381f3c8e-ba64-4254-b2e0-ba2939e245de
+- https://www.nursingmastery.com/community/threads/9caed655-31e8-4b6a-85b3-062652183f3f
+- https://www.nursingmastery.com/community/threads/030bf822-1e9d-4317-8f3f-a4e9ffc63a27
+- https://www.nursingmastery.com/community/threads/b1072ef7-4c46-4dc4-83d2-e119b3720fa2
+- https://www.nursingmastery.com/community/threads/ae001cbe-8f10-46b3-9681-413623e51d88
+- https://www.nursingmastery.com/community/threads/69f27d84-fdfa-4577-8a15-a30f83b232bb
+- https://www.nursingmastery.com/community/threads/b688a4fb-cfa3-4694-8b74-7c09133046f5
+- https://www.nursingmastery.com/community/threads/d9c62dd3-935d-482d-8e09-5f29418c3491
+- https://www.nursingmastery.com/community/threads/d266be86-01c3-43bf-ba98-b9b355309802
+- https://www.nursingmastery.com/community/threads/186ea3e3-72f7-459a-9932-7216541959ea
+- https://www.nursingmastery.com/community/threads/07697a1c-bf18-41d9-ae62-8f0a118ead96
+- https://www.nursingmastery.com/community/threads/ec073db5-fafd-4efc-8eab-6df96fba30f0
+- https://www.nursingmastery.com/community/threads/9ee0b884-91d0-4366-949e-ef6981195b35
+- https://www.nursingmastery.com/community/threads/b92071ee-f5d8-418b-a270-0200303742fd
+- https://www.nursingmastery.com/community/threads/076721dc-ff7f-4be3-956e-d4825d65c600
+- https://www.nursingmastery.com/community/threads/b48b6f8a-6ea4-48dd-bceb-b708e0cadbd5
+- https://www.nursingmastery.com/community/threads/8465bc9b-0c49-4818-b73b-5df1a751cf3f
+- https://www.nursingmastery.com/community/threads/ea5c7894-6f88-46ad-83dd-6254e6d72f7e
+- https://www.nursingmastery.com/community/threads/012f510d-e04d-4734-a281-0fcdb2f76075
+- https://www.nursingmastery.com/community/threads/0053b612-e1cd-49bc-972b-35dfbd793ed8
+- https://www.nursingmastery.com/community/threads/2d2ae6cb-53b4-4311-afb8-2d7dc9e6a588
+- https://www.nursingmastery.com/community/threads/a078661b-c4ba-44fe-a469-d08e6c12ebd2
+- https://www.nursingmastery.com/community/threads/7bb0b0bf-0944-4875-8d92-316227427562
+- https://www.nursingmastery.com/community/threads/ffd38307-72dd-4588-9ea3-f4c2d0e7c9dd
+- https://www.nursingmastery.com/community/threads/4652fbf7-bf39-4b19-8559-34556f957882
+- https://www.nursingmastery.com/community/threads/6865b803-f73c-4188-a42e-f25715e6b751
+- https://www.nursingmastery.com/community/threads/c2c83430-ad64-4780-88a1-fe83569dad60
+- https://www.nursingmastery.com/community/threads/18609b7b-7f28-42c0-ac56-305e0ed623f0
+- https://www.nursingmastery.com/community/threads/29d0533a-0cca-4279-987e-7e5e37e0ff2e
+- https://www.nursingmastery.com/community/threads/4258140c-aea5-470c-9be0-aecb9e8c3985
+- https://www.nursingmastery.com/community/threads/6221251e-2929-4511-a082-eb8e5993a10a
+- https://www.nursingmastery.com/community/threads/7ffe592a-208b-495c-8a8e-7a152584ece6
+- https://www.nursingmastery.com/community/threads/46e86d2f-b305-4dfd-9a13-b8bf9b9f5b7b
+- https://www.nursingmastery.com/community/threads/e86d6515-2a1b-4655-bd9b-f08ccaaa09ab
+- https://www.nursingmastery.com/community/threads/72f23da5-0e10-4dd3-b9e7-9dc0fb5a54e0
+- https://www.nursingmastery.com/community/threads/3fca20b0-beae-46ae-9079-7cfbd383d31a
+- https://www.nursingmastery.com/community/threads/e501a60c-79e8-458a-b540-9b26fd5464ab
+- https://www.nursingmastery.com/community/threads/c87948fa-d821-4196-b687-ef0304add5ba
+- https://www.nursingmastery.com/community/threads/f57199c2-7ad9-413e-9ecd-fae6bfae01eb
+- https://www.nursingmastery.com/community/threads/eb4eede3-b819-47d4-9e4c-eeac31d920f2
+- https://www.nursingmastery.com/community/threads/777bdb4d-9d6c-4e88-9a68-ae62af806029
+- https://www.nursingmastery.com/community/threads/d687e98d-7b69-4bf0-83d4-91f0cfde0d36
+- https://www.nursingmastery.com/community/threads/f6b9e325-9d72-4944-b111-006a30286c02
+- https://www.nursingmastery.com/community/threads/c9ecf72a-5742-41b6-8600-9fbe7eb9027a
+- and 107 more
+
+## np (104 pages)
+
+- https://www.nursingmastery.com/np/practice-authority
+- https://www.nursingmastery.com/np/contracts
+- https://www.nursingmastery.com/np/practice-authority/alabama
+- https://www.nursingmastery.com/np/practice-authority/alaska
+- https://www.nursingmastery.com/np/practice-authority/arizona
+- https://www.nursingmastery.com/np/practice-authority/arkansas
+- https://www.nursingmastery.com/np/practice-authority/california
+- https://www.nursingmastery.com/np/practice-authority/colorado
+- https://www.nursingmastery.com/np/practice-authority/connecticut
+- https://www.nursingmastery.com/np/practice-authority/delaware
+- https://www.nursingmastery.com/np/practice-authority/district-of-columbia
+- https://www.nursingmastery.com/np/practice-authority/florida
+- https://www.nursingmastery.com/np/practice-authority/georgia
+- https://www.nursingmastery.com/np/practice-authority/hawaii
+- https://www.nursingmastery.com/np/practice-authority/idaho
+- https://www.nursingmastery.com/np/practice-authority/illinois
+- https://www.nursingmastery.com/np/practice-authority/indiana
+- https://www.nursingmastery.com/np/practice-authority/iowa
+- https://www.nursingmastery.com/np/practice-authority/kansas
+- https://www.nursingmastery.com/np/practice-authority/kentucky
+- https://www.nursingmastery.com/np/practice-authority/louisiana
+- https://www.nursingmastery.com/np/practice-authority/maine
+- https://www.nursingmastery.com/np/practice-authority/maryland
+- https://www.nursingmastery.com/np/practice-authority/massachusetts
+- https://www.nursingmastery.com/np/practice-authority/michigan
+- https://www.nursingmastery.com/np/practice-authority/minnesota
+- https://www.nursingmastery.com/np/practice-authority/mississippi
+- https://www.nursingmastery.com/np/practice-authority/missouri
+- https://www.nursingmastery.com/np/practice-authority/montana
+- https://www.nursingmastery.com/np/practice-authority/nebraska
+- https://www.nursingmastery.com/np/practice-authority/nevada
+- https://www.nursingmastery.com/np/practice-authority/new-hampshire
+- https://www.nursingmastery.com/np/practice-authority/new-jersey
+- https://www.nursingmastery.com/np/practice-authority/new-mexico
+- https://www.nursingmastery.com/np/practice-authority/new-york
+- https://www.nursingmastery.com/np/practice-authority/north-carolina
+- https://www.nursingmastery.com/np/practice-authority/north-dakota
+- https://www.nursingmastery.com/np/practice-authority/ohio
+- https://www.nursingmastery.com/np/practice-authority/oklahoma
+- https://www.nursingmastery.com/np/practice-authority/oregon
+- https://www.nursingmastery.com/np/practice-authority/pennsylvania
+- https://www.nursingmastery.com/np/practice-authority/rhode-island
+- https://www.nursingmastery.com/np/practice-authority/south-carolina
+- https://www.nursingmastery.com/np/practice-authority/south-dakota
+- https://www.nursingmastery.com/np/practice-authority/tennessee
+- https://www.nursingmastery.com/np/practice-authority/texas
+- https://www.nursingmastery.com/np/practice-authority/utah
+- https://www.nursingmastery.com/np/practice-authority/vermont
+- https://www.nursingmastery.com/np/practice-authority/virginia
+- https://www.nursingmastery.com/np/practice-authority/washington
+- https://www.nursingmastery.com/np/practice-authority/west-virginia
+- https://www.nursingmastery.com/np/practice-authority/wisconsin
+- https://www.nursingmastery.com/np/practice-authority/wyoming
+- https://www.nursingmastery.com/np/contracts/alabama
+- https://www.nursingmastery.com/np/contracts/alaska
+- https://www.nursingmastery.com/np/contracts/arizona
+- https://www.nursingmastery.com/np/contracts/arkansas
+- https://www.nursingmastery.com/np/contracts/california
+- https://www.nursingmastery.com/np/contracts/colorado
+- https://www.nursingmastery.com/np/contracts/connecticut
+- and 44 more
+
+## tools (87 pages)
+
+- https://www.nursingmastery.com/tools
+- https://www.nursingmastery.com/tools/pulse
+- https://www.nursingmastery.com/tools/specialty-explorer
+- https://www.nursingmastery.com/tools/new-grad-radar
+- https://www.nursingmastery.com/tools/resume-studio
+- https://www.nursingmastery.com/tools/interview-studio
+- https://www.nursingmastery.com/tools/unit-interview-card
+- https://www.nursingmastery.com/tools/offer-negotiation
+- https://www.nursingmastery.com/tools/shift-reality
+- https://www.nursingmastery.com/tools/np-contract-read
+- https://www.nursingmastery.com/tools/np-productivity
+- https://www.nursingmastery.com/tools/telehealth-np-planner
+- https://www.nursingmastery.com/tools/side-gig-planner
+- https://www.nursingmastery.com/tools/where-to-live
+- https://www.nursingmastery.com/tools/residency-reality
+- https://www.nursingmastery.com/tools/skills-check
+- https://www.nursingmastery.com/tools/first-90-days
+- https://www.nursingmastery.com/tools/hospital-check
+- https://www.nursingmastery.com/tools/ce-finder
+- https://www.nursingmastery.com/tools/cover-letter
+- https://www.nursingmastery.com/tools/resume-studio/for/nursing-student
+- https://www.nursingmastery.com/tools/pulse/types
+- https://www.nursingmastery.com/tools/interview-studio/icu
+- https://www.nursingmastery.com/tools/interview-studio/er
+- https://www.nursingmastery.com/tools/interview-studio/med-surg
+- https://www.nursingmastery.com/tools/interview-studio/telemetry
+- https://www.nursingmastery.com/tools/interview-studio/labor-and-delivery
+- https://www.nursingmastery.com/tools/interview-studio/or
+- https://www.nursingmastery.com/tools/interview-studio/pacu
+- https://www.nursingmastery.com/tools/interview-studio/pediatrics
+- https://www.nursingmastery.com/tools/interview-studio/nicu
+- https://www.nursingmastery.com/tools/interview-studio/oncology
+- https://www.nursingmastery.com/tools/interview-studio/psych
+- https://www.nursingmastery.com/tools/interview-studio/home-health
+- https://www.nursingmastery.com/tools/interview-studio/hospice
+- https://www.nursingmastery.com/tools/interview-studio/case-management
+- https://www.nursingmastery.com/tools/interview-studio/outpatient
+- https://www.nursingmastery.com/tools/interview-studio/new-grad
+- https://www.nursingmastery.com/tools/interview-studio/charge-nurse
+- https://www.nursingmastery.com/tools/interview-studio/nurse-practitioner
+- https://www.nursingmastery.com/tools/skills-check/icu
+- https://www.nursingmastery.com/tools/skills-check/er
+- https://www.nursingmastery.com/tools/skills-check/med-surg
+- https://www.nursingmastery.com/tools/skills-check/telemetry
+- https://www.nursingmastery.com/tools/skills-check/ld
+- https://www.nursingmastery.com/tools/skills-check/or
+- https://www.nursingmastery.com/tools/skills-check/nicu
+- https://www.nursingmastery.com/tools/skills-check/peds
+- https://www.nursingmastery.com/tools/skills-check/snf-clinic
+- https://www.nursingmastery.com/tools/skills-check/new-grad
+- https://www.nursingmastery.com/tools/specialty-explorer/icu-vs-er
+- https://www.nursingmastery.com/tools/specialty-explorer/med-surg-vs-telemetry
+- https://www.nursingmastery.com/tools/specialty-explorer/or-vs-pacu
+- https://www.nursingmastery.com/tools/specialty-explorer/ld-vs-nicu
+- https://www.nursingmastery.com/tools/specialty-explorer/icu-vs-or
+- https://www.nursingmastery.com/tools/specialty-explorer/er-vs-urgent-care
+- https://www.nursingmastery.com/tools/specialty-explorer/peds-vs-nicu
+- https://www.nursingmastery.com/tools/specialty-explorer/home-health-vs-hospice
+- https://www.nursingmastery.com/tools/specialty-explorer/med-surg-vs-icu
+- https://www.nursingmastery.com/tools/specialty-explorer/outpatient-vs-bedside
+- and 27 more
+
+## licensure (86 pages)
+
+- https://www.nursingmastery.com/licensure
+- https://www.nursingmastery.com/licensure/compact
+- https://www.nursingmastery.com/licensure/international
+- https://www.nursingmastery.com/licensure/endorsement-timelines
 - https://www.nursingmastery.com/licensure/alabama
 - https://www.nursingmastery.com/licensure/alaska
 - https://www.nursingmastery.com/licensure/arizona
 - https://www.nursingmastery.com/licensure/arkansas
 - https://www.nursingmastery.com/licensure/california
 - https://www.nursingmastery.com/licensure/colorado
-- [Nurse Licensure Compact (NLC) guide for new grads and RNs - Nursing Mastery](https://www.nursingmastery.com/licensure/compact) — Which states issue an RN multistate license today, what the 60-day home-state rule means, and why APRN authority stays separate. Official NCSBN links, checked dates, and a planner that builds your License Move Brief.
 - https://www.nursingmastery.com/licensure/connecticut
 - https://www.nursingmastery.com/licensure/delaware
 - https://www.nursingmastery.com/licensure/district-of-columbia
@@ -416,151 +764,284 @@ Source: https://www.nursingmastery.com — 500 pages mapped via Firecrawl on 202
 - https://www.nursingmastery.com/licensure/west-virginia
 - https://www.nursingmastery.com/licensure/wisconsin
 - https://www.nursingmastery.com/licensure/wyoming
+- https://www.nursingmastery.com/licensure/california-to-texas
+- https://www.nursingmastery.com/licensure/new-york-to-florida
+- https://www.nursingmastery.com/licensure/texas-to-california
+- https://www.nursingmastery.com/licensure/florida-to-california
+- and 26 more
 
-## articles (20 pages)
+## best (79 pages)
 
-- [Nursing life, explained - Nursing Mastery](https://www.nursingmastery.com/articles) — Pay, specialties, workplaces, and the choices that shape a nursing year. Written the way nurses talk.
-- [ANA’s new fatigue position changes how to judge a shift. - Nursing Mastery](https://www.nursingmastery.com/articles/best-of-web-ana-nurse-fatigue-position-and-what-it-means-for-evaluating-a-shift) — The current ANA position treats fatigue as a shared system responsibility—not a personal failure. Use that lens to evaluate schedules, workload, recovery, and…
-- [15 staffing questions worth asking before you accept a nursing job - Nursing Mastery](https://www.nursingmastery.com/articles/best-of-web-questions-nurses-should-ask-about-staffing-before-accepting-a-role) — ANA’s staffing checklist turns a vague “How are ratios?” conversation into questions about authority, acuity, floating, escalation, orientation, and overtime.
-- [Article not found - Nursing Mastery](https://www.nursingmastery.com/articles/employer-spotlight-houston-methodist) — Understand what fits you, learn what nursing life is really like, and compare jobs, pay, and workplaces with support along the way.
-- [How to read a nursing job posting like an insider - Nursing Mastery](https://www.nursingmastery.com/articles/how-to-read-a-nursing-job-posting-like-an-insider) — The salary line, the urgency language, the missing ratio numbers, and how to spot an agency posting — a working filter for reading job ads the way experienced…
-- [The national RN mean is $101,420. It's a map, not your benchmark. - Nursing Mastery](https://www.nursingmastery.com/articles/national-rn-mean-101420-map-not-benchmark) — One number now stands in for 3.38 million nurses across 50 economies. Here's how to read it — and how to turn any offer into the only figure that matters…
-- [New grad to ICU: how hiring actually works right now - Nursing Mastery](https://www.nursingmastery.com/articles/new-grad-to-icu-how-hiring-actually-works) — New-grad ICU hiring runs on residency cohorts and trajectory signals, not the med-surg-first rule everyone repeats. How to read the postings, which…
-- [The national RN mean is now $101,420. Don’t use it as your offer benchmark. - Nursing Mastery](https://www.nursingmastery.com/articles/news-explainer-how-nurses-should-interpret-the-new-national-rn-mean-wage-and-sta) — The latest BLS estimate puts the national RN mean at $101,420, based on May 2025 wages. Here’s how to compare that figure with an actual offer.
-- [MSN and DNP loans changed after the July 10 clarification. Here’s what to check. - Nursing Mastery](https://www.nursingmastery.com/articles/news-explainer-msn-and-dnp-loan-treatment-after-the-july-10-federal-clarificatio) — A federal court order changed the interim treatment of some graduate nursing programs. Your credential level and exact CIP code now matter more than the label…
-- [What the "40 Percent" Nurse Practitioner Job Growth Number Actually Means - Nursing Mastery](https://www.nursingmastery.com/articles/news-explainer-nurse-practitioner-employment-projected-to-grow-40-percent-by-203) — BLS projects NP employment to grow 40 percent from 2024 to 2034 (bls-ooh-aprn-2024-34). If you've seen that number in a headline, you're right to want the…
-- [HRSA’s new workforce report: more RNs and NPs, fewer LPNs, and a rural gap. - Nursing Mastery](https://www.nursingmastery.com/articles/news-explainer-what-hrsa-s-december-2025-workforce-report-says-about-nursing-sup) — HRSA’s December 2025 report counts a growing RN and NP workforce and a shrinking LPN workforce, and projects a wider RN shortage outside metro areas by 2038.
-- [Health-care hiring slowed in June. What that actually means for nurses. - Nursing Mastery](https://www.nursingmastery.com/articles/news-explainer-what-slower-but-continuing-health-care-hiring-means-for-nurses-in) — Health care added 22,000 jobs in June, including 9,000 in hospitals. Use the slowdown as context—not as a verdict on your specialty, city, or offer.
-- [NCSBN’s 2024 NCLEX numbers: 91.2% of first-time U.S. candidates passed. - Nursing Mastery](https://www.nursingmastery.com/articles/news-explainer-what-the-2024-nclex-examination-statistics-say-about-pass-rates-a) — NCSBN’s 2024 exam statistics put first-time U.S.-educated NCLEX-RN pass rates at 91.2%, with much lower rates for repeat and internationally educated…
-- [66% of nurse leaders plan to launch virtual nursing. What that means for your next role. - Nursing Mastery](https://www.nursingmastery.com/articles/news-explainer-what-the-futurecare-2025-virtual-nursing-survey-signals-for-nurse) — A Wolters Kluwer survey of 157 nurse leaders found two-thirds planning telehealth nursing models. Here’s how to read that if you’re weighing a virtual-care…
-- [The nursing workforce looks steadier—and 40% of RNs still plan to leave. - Nursing Mastery](https://www.nursingmastery.com/articles/news-explainer-what-the-latest-ncsbn-nursing-workforce-update-says-about-stabili) — NCSBN’s latest update shows progress in stability, diversity, education, and salaries alongside persistent workload and retention risk.
-- [Article not found - Nursing Mastery](https://www.nursingmastery.com/articles/nurse-acquisition-icu-nurse) — Understand what fits you, learn what nursing life is really like, and compare jobs, pay, and workplaces with support along the way.
-- [Your specialty matters less than the range inside it - Nursing Mastery](https://www.nursingmastery.com/articles/nursing-specialty-pay-spread) — Nurses pick a specialty partly for the money, and the question is almost always framed as a comparison: does ICU pay more than med-surg? Across live postings…
-- [Sign-on bonuses: what they really tell you about a job - Nursing Mastery](https://www.nursingmastery.com/articles/sign-on-bonuses-what-they-really-tell-you) — A bonus is information before it is money: what payout schedules and transfer locks reveal, the per-hour arithmetic worth running, and the questions a bonus…
-- [The Report: A Council Backs Nurses, a Data Nugget That Doesn't Fake It - Nursing Mastery](https://www.nursingmastery.com/articles/the-report-a-council-backs-nurses-a-data-nugget-that-doesnt-fake-it-ecb92fee) — You've got maybe seven minutes before your shift, your kid, or your bed wins. Here's what's worth knowing this week — five things happening in nursing right…
-- [Travel nursing pay packages: what the weekly number hides - Nursing Mastery](https://www.nursingmastery.com/articles/travel-nursing-pay-packages-what-the-number-hides) — The weekly number is three numbers wearing a coat: taxable base, housing stipend, and meals. What each one changes, the guaranteed-hours clause that matters…
+- https://www.nursingmastery.com/best
+- https://www.nursingmastery.com/best/kit-builder
+- https://www.nursingmastery.com/best/deals
+- https://www.nursingmastery.com/best/shoes
+- https://www.nursingmastery.com/best/scrubs
+- https://www.nursingmastery.com/best/socks
+- https://www.nursingmastery.com/best/stethoscopes
+- https://www.nursingmastery.com/best/pockets
+- https://www.nursingmastery.com/best/bottles
+- https://www.nursingmastery.com/best/lunch
+- https://www.nursingmastery.com/best/day-sleep
+- https://www.nursingmastery.com/best/watch
+- https://www.nursingmastery.com/best/listen
+- https://www.nursingmastery.com/best/read
+- https://www.nursingmastery.com/best/follow
+- https://www.nursingmastery.com/best/causes
+- https://www.nursingmastery.com/best/earn
+- https://www.nursingmastery.com/best/ai
+- https://www.nursingmastery.com/best/nurse-discounts-and-perks
+- https://www.nursingmastery.com/best/career-and-licensing
+- https://www.nursingmastery.com/best/shoes/for/night-shift
+- https://www.nursingmastery.com/best/shoes/for/new-grads
+- https://www.nursingmastery.com/best/shoes/for/students
+- https://www.nursingmastery.com/best/shoes/for/icu
+- https://www.nursingmastery.com/best/shoes/for/er
+- https://www.nursingmastery.com/best/shoes/for/lpn
+- https://www.nursingmastery.com/best/shoes/for/np
+- https://www.nursingmastery.com/best/scrubs/for/night-shift
+- https://www.nursingmastery.com/best/scrubs/for/new-grads
+- https://www.nursingmastery.com/best/scrubs/for/students
+- https://www.nursingmastery.com/best/scrubs/for/icu
+- https://www.nursingmastery.com/best/scrubs/for/er
+- https://www.nursingmastery.com/best/scrubs/for/lpn
+- https://www.nursingmastery.com/best/scrubs/for/np
+- https://www.nursingmastery.com/best/socks/for/night-shift
+- https://www.nursingmastery.com/best/socks/for/new-grads
+- https://www.nursingmastery.com/best/socks/for/students
+- https://www.nursingmastery.com/best/socks/for/icu
+- https://www.nursingmastery.com/best/socks/for/er
+- https://www.nursingmastery.com/best/socks/for/lpn
+- https://www.nursingmastery.com/best/socks/for/np
+- https://www.nursingmastery.com/best/stethoscopes/for/night-shift
+- https://www.nursingmastery.com/best/stethoscopes/for/new-grads
+- https://www.nursingmastery.com/best/stethoscopes/for/students
+- https://www.nursingmastery.com/best/stethoscopes/for/icu
+- https://www.nursingmastery.com/best/stethoscopes/for/er
+- https://www.nursingmastery.com/best/stethoscopes/for/lpn
+- https://www.nursingmastery.com/best/stethoscopes/for/np
+- https://www.nursingmastery.com/best/pockets/for/night-shift
+- https://www.nursingmastery.com/best/pockets/for/new-grads
+- https://www.nursingmastery.com/best/pockets/for/students
+- https://www.nursingmastery.com/best/pockets/for/icu
+- https://www.nursingmastery.com/best/pockets/for/er
+- https://www.nursingmastery.com/best/pockets/for/lpn
+- https://www.nursingmastery.com/best/pockets/for/np
+- https://www.nursingmastery.com/best/bottles/for/night-shift
+- https://www.nursingmastery.com/best/bottles/for/new-grads
+- https://www.nursingmastery.com/best/bottles/for/students
+- https://www.nursingmastery.com/best/bottles/for/icu
+- https://www.nursingmastery.com/best/bottles/for/er
+- and 19 more
 
-## specialties (20 pages)
+## articles (57 pages)
 
-- [Nursing specialties — browse jobs by unit - Nursing Mastery](https://www.nursingmastery.com/specialties) — Browse real nursing jobs by specialty: ICU, emergency, operating room, labor & delivery, travel, nurse practitioner, and more.
-- https://www.nursingmastery.com/specialties/aesthetics
-- https://www.nursingmastery.com/specialties/cardiac
-- https://www.nursingmastery.com/specialties/case-management
-- https://www.nursingmastery.com/specialties/dialysis
-- https://www.nursingmastery.com/specialties/emergency-room
-- https://www.nursingmastery.com/specialties/home-health
-- https://www.nursingmastery.com/specialties/hospice
-- https://www.nursingmastery.com/specialties/icu
-- https://www.nursingmastery.com/specialties/labor-and-delivery
-- https://www.nursingmastery.com/specialties/medical-surgical
-- https://www.nursingmastery.com/specialties/nurse-practitioner
-- https://www.nursingmastery.com/specialties/oncology
-- https://www.nursingmastery.com/specialties/operating-room
-- https://www.nursingmastery.com/specialties/pediatrics
-- https://www.nursingmastery.com/specialties/psychiatric
-- https://www.nursingmastery.com/specialties/psychiatric-nurse-practitioner
-- https://www.nursingmastery.com/specialties/telehealth
-- https://www.nursingmastery.com/specialties/telemetry
-- https://www.nursingmastery.com/specialties/travel
+- https://www.nursingmastery.com/articles
+- https://www.nursingmastery.com/articles/uc-san-diego-health-delays-ai-camera-use-in-operating-rooms
+- https://www.nursingmastery.com/articles/sutter-nurses-strike-over-canceled-shifts-and-staffing
+- https://www.nursingmastery.com/articles/experienced-nurse-pay-levels-off-new-survey-finds
+- https://www.nursingmastery.com/articles/how-to-apply-to-multiple-hospitals-with-one-application
+- https://www.nursingmastery.com/articles/how-to-spot-a-high-burnout-nursing-unit-before-you-sign
+- https://www.nursingmastery.com/articles/do-new-nurses-have-to-work-christmas
+- https://www.nursingmastery.com/articles/massachusetts-law-makes-hospitals-count-short-staffing
+- https://www.nursingmastery.com/articles/why-rn-raises-vary-at-providence-st-mary
+- https://www.nursingmastery.com/articles/kaiser-nurses-plan-two-day-strike-over-ai
+- https://www.nursingmastery.com/articles/how-do-i-get-licensed-in-more-than-one-state-as-an-np
+- https://www.nursingmastery.com/articles/do-i-need-a-collaborative-practice-agreement-as-a-nurse-practitioner
+- https://www.nursingmastery.com/articles/your-nursing-job-offer-depends-on-the-nclex-heres-what-happens-if-you
+- https://www.nursingmastery.com/articles/how-rvu-pay-works-for-nurse-practitioners
+- https://www.nursingmastery.com/articles/ohio-nurse-staffing-ratio-bill-gets-a-hearing
+- https://www.nursingmastery.com/articles/which-night-shift-gets-christmas-holiday-pay
+- https://www.nursingmastery.com/articles/ohio-state-nurses-ratify-25-extra-shift-pay-deal
+- https://www.nursingmastery.com/articles/which-fnp-board-exam-to-take-this-winter-41150086
+- https://www.nursingmastery.com/articles/how-to-judge-your-first-np-job-offer
+- https://www.nursingmastery.com/articles/where-new-lpns-get-hired-besides-nursing-homes
+- https://www.nursingmastery.com/articles/when-to-apply-for-a-summer-2027-nurse-residency-43502500
+- https://www.nursingmastery.com/articles/your-nclex-timeline-after-a-december-graduation
+- https://www.nursingmastery.com/articles/er-nursing-as-a-new-grad
+- https://www.nursingmastery.com/articles/how-to-ace-your-nursing-interview-even-if-you-don-t-think-you-have-good
+- https://www.nursingmastery.com/articles/how-to-leave-a-nursing-job-without-torching-your-career
+- https://www.nursingmastery.com/articles/10-nursing-jobs-with-no-holidays-no-weekends-no-guilt
+- https://www.nursingmastery.com/articles/how-i-out-earned-full-time-nurses-while-working-nine-shifts-a-month
+- https://www.nursingmastery.com/articles/travel-nursing-pay-depends-on-weeks-worked
+- https://www.nursingmastery.com/articles/your-preceptor-problem-might-be-fixable-heres-how-to-find-out
+- https://www.nursingmastery.com/articles/i-took-a-nursing-job-for-the-schedule-and-quit-during-orientation-heres
+- https://www.nursingmastery.com/articles/tech-to-er-nurse
+- https://www.nursingmastery.com/articles/how-to-read-a-nursing-job-posting-like-an-insider
+- https://www.nursingmastery.com/articles/is-a-bigger-nursing-paycheck-worth-the-move
+- https://www.nursingmastery.com/articles/what-to-expect-in-your-first-few-weeks-as-a-new-er-nurse
+- https://www.nursingmastery.com/articles/how-to-pick-your-first-er-job-as-a-new-grad
+- https://www.nursingmastery.com/articles/is-er-nursing-right-for-you
+- https://www.nursingmastery.com/articles/i-thought-i-failed-the-nclex-heres-the-plan-that-got-me-out-of-bed
+- https://www.nursingmastery.com/articles/how-new-grad-nurses-actually-get-hired
+- https://www.nursingmastery.com/articles/why-new-grad-nurses-cant-find-jobs-despite-the-shortage
+- https://www.nursingmastery.com/articles/how-to-spot-red-flags-in-your-nursing-interview
+- https://www.nursingmastery.com/articles/the-three-column-audit-how-to-compare-nursing-job-offers
+- https://www.nursingmastery.com/articles/nursing-interview-confidence-killers
+- https://www.nursingmastery.com/articles/nclex-registration-fee-increase-2027
+- https://www.nursingmastery.com/articles/the-new-grad-discount-is-at-the-floor-not-the-ceiling
+- https://www.nursingmastery.com/articles/orientation-is-a-contract-read-it-like-one
+- https://www.nursingmastery.com/articles/the-wait-for-boards-is-a-hiring-season
+- https://www.nursingmastery.com/articles/the-doors-open-before-your-license-does
+- https://www.nursingmastery.com/articles/nurse-acquisition-icu-nurse
+- https://www.nursingmastery.com/articles/sign-on-bonuses-what-they-really-tell-you
+- https://www.nursingmastery.com/articles/what-the-futurecare-2025-virtual-nursing-survey-signals
+- https://www.nursingmastery.com/articles/what-hrsas-december-2025-workforce-report-says-about-nursing-supply
+- https://www.nursingmastery.com/articles/nurse-practitioner-employment-projected-to-grow-40-percent-by-2034
+- https://www.nursingmastery.com/articles/what-the-2025-nclex-examination-statistics-say-about-pass-rates
+- https://www.nursingmastery.com/articles/best-of-web-ana-nurse-fatigue-position-and-what-it-means-for-evaluating-a-shift
+- https://www.nursingmastery.com/articles/best-of-web-questions-nurses-should-ask-about-staffing-before-accepting-a-role
+- https://www.nursingmastery.com/articles/what-the-latest-ncsbn-nursing-workforce-update-says-about-stability
+- https://www.nursingmastery.com/articles/msn-and-dnp-loan-treatment-after-the-july-10-federal-clarification
 
-## tools (15 pages)
+## ce (53 pages)
 
-- [Free nursing career tools for students, new grads, RNs, and NPs - Nursing Mastery](https://www.nursingmastery.com/tools) — Eighteen free nursing career tools to choose a specialty, plan licensure, find programs, build a resume, practice interviews, compare offers, negotiate, and start strong.
-- https://www.nursingmastery.com/tools/first-90-days
-- https://www.nursingmastery.com/tools/interview-studio
-- https://www.nursingmastery.com/tools/job-reality-check
-- https://www.nursingmastery.com/tools/new-grad-radar
-- https://www.nursingmastery.com/tools/np-contract-read
-- https://www.nursingmastery.com/tools/np-productivity
-- https://www.nursingmastery.com/tools/offer-negotiation
-- https://www.nursingmastery.com/tools/path-planner
-- https://www.nursingmastery.com/tools/residency-reality
-- https://www.nursingmastery.com/tools/resume-studio
-- https://www.nursingmastery.com/tools/shift-reality
-- https://www.nursingmastery.com/tools/specialty-explorer
-- https://www.nursingmastery.com/tools/unit-interview-card
-- https://www.nursingmastery.com/tools/where-to-live
+- https://www.nursingmastery.com/ce
+- https://www.nursingmastery.com/ce/alabama
+- https://www.nursingmastery.com/ce/alaska
+- https://www.nursingmastery.com/ce/arizona
+- https://www.nursingmastery.com/ce/arkansas
+- https://www.nursingmastery.com/ce/california
+- https://www.nursingmastery.com/ce/colorado
+- https://www.nursingmastery.com/ce/connecticut
+- https://www.nursingmastery.com/ce/delaware
+- https://www.nursingmastery.com/ce/district-of-columbia
+- https://www.nursingmastery.com/ce/florida
+- https://www.nursingmastery.com/ce/georgia
+- https://www.nursingmastery.com/ce/hawaii
+- https://www.nursingmastery.com/ce/idaho
+- https://www.nursingmastery.com/ce/illinois
+- https://www.nursingmastery.com/ce/indiana
+- https://www.nursingmastery.com/ce/iowa
+- https://www.nursingmastery.com/ce/kansas
+- https://www.nursingmastery.com/ce/kentucky
+- https://www.nursingmastery.com/ce/louisiana
+- https://www.nursingmastery.com/ce/maine
+- https://www.nursingmastery.com/ce/maryland
+- https://www.nursingmastery.com/ce/massachusetts
+- https://www.nursingmastery.com/ce/michigan
+- https://www.nursingmastery.com/ce/minnesota
+- https://www.nursingmastery.com/ce/mississippi
+- https://www.nursingmastery.com/ce/missouri
+- https://www.nursingmastery.com/ce/montana
+- https://www.nursingmastery.com/ce/nebraska
+- https://www.nursingmastery.com/ce/nevada
+- https://www.nursingmastery.com/ce/new-hampshire
+- https://www.nursingmastery.com/ce/new-jersey
+- https://www.nursingmastery.com/ce/new-mexico
+- https://www.nursingmastery.com/ce/new-york
+- https://www.nursingmastery.com/ce/north-carolina
+- https://www.nursingmastery.com/ce/north-dakota
+- https://www.nursingmastery.com/ce/ohio
+- https://www.nursingmastery.com/ce/oklahoma
+- https://www.nursingmastery.com/ce/oregon
+- https://www.nursingmastery.com/ce/pennsylvania
+- https://www.nursingmastery.com/ce/puerto-rico
+- https://www.nursingmastery.com/ce/rhode-island
+- https://www.nursingmastery.com/ce/south-carolina
+- https://www.nursingmastery.com/ce/south-dakota
+- https://www.nursingmastery.com/ce/tennessee
+- https://www.nursingmastery.com/ce/texas
+- https://www.nursingmastery.com/ce/utah
+- https://www.nursingmastery.com/ce/vermont
+- https://www.nursingmastery.com/ce/virginia
+- https://www.nursingmastery.com/ce/washington
+- https://www.nursingmastery.com/ce/west-virginia
+- https://www.nursingmastery.com/ce/wisconsin
+- https://www.nursingmastery.com/ce/wyoming
 
-## locations (14 pages)
+## topics (10 pages)
 
-- [Nursing jobs by city — the map and every city with real depth - Nursing Mastery](https://www.nursingmastery.com/locations) — Browse live nursing jobs by city on the map, or start from any city with enough open roles to carry a real page — live counts, posted pay, and an honest read on the place.
-- https://www.nursingmastery.com/locations/austin
-- https://www.nursingmastery.com/locations/chicago
-- https://www.nursingmastery.com/locations/dallas
-- https://www.nursingmastery.com/locations/denver
-- https://www.nursingmastery.com/locations/houston
-- https://www.nursingmastery.com/locations/los-angeles
-- https://www.nursingmastery.com/locations/nashville
-- https://www.nursingmastery.com/locations/new-york
-- https://www.nursingmastery.com/locations/philadelphia
-- https://www.nursingmastery.com/locations/phoenix
-- https://www.nursingmastery.com/locations/san-antonio
-- https://www.nursingmastery.com/locations/san-diego
-- https://www.nursingmastery.com/locations/seattle
-
-## topics (9 pages)
-
-- https://www.nursingmastery.com/topics/burnout-wellbeing
+- https://www.nursingmastery.com/topics
 - https://www.nursingmastery.com/topics/career-and-jobs
-- https://www.nursingmastery.com/topics/education-nclex
-- https://www.nursingmastery.com/topics/new-grad
-- https://www.nursingmastery.com/topics/nonclinical-remote
-- https://www.nursingmastery.com/topics/np-growth
-- https://www.nursingmastery.com/topics/picking-your-unit
 - https://www.nursingmastery.com/topics/salary
+- https://www.nursingmastery.com/topics/new-grad
+- https://www.nursingmastery.com/topics/picking-your-unit
+- https://www.nursingmastery.com/topics/burnout-wellbeing
+- https://www.nursingmastery.com/topics/education-nclex
 - https://www.nursingmastery.com/topics/travel
+- https://www.nursingmastery.com/topics/np-growth
+- https://www.nursingmastery.com/topics/nonclinical-remote
 
-## start (4 pages)
+## visuals (10 pages)
 
-- [Start where you are - Nursing Mastery](https://www.nursingmastery.com/start) — Three ways into nursing work, by where you stand today: your first shift, a better shift, or the big shift.
+- https://www.nursingmastery.com/visuals
+- https://www.nursingmastery.com/visuals/live-license-pay
+- https://www.nursingmastery.com/visuals/live-employment-type-pay
+- https://www.nursingmastery.com/visuals/live-hourly-states-pay
+- https://www.nursingmastery.com/visuals/live-top-specialties-pay
+- https://www.nursingmastery.com/visuals/live-top-states-pay
+- https://www.nursingmastery.com/visuals/rn-pay-nominal-vs-real
+- https://www.nursingmastery.com/visuals/rn-pay-col-adjusted-states
+- https://www.nursingmastery.com/visuals/nursing-workforce-generations
+- https://www.nursingmastery.com/visuals/nursing-job-outlook
+
+## workbooks (10 pages)
+
+- https://www.nursingmastery.com/workbooks
+- https://www.nursingmastery.com/workbooks/after-exam
+- https://www.nursingmastery.com/workbooks/after-exam/just-passed-nclex
+- https://www.nursingmastery.com/workbooks/after-exam/just-passed-fnp-pmhnp
+- https://www.nursingmastery.com/workbooks/after-exam/ccrn-icu-career-move
+- https://www.nursingmastery.com/workbooks/after-exam/cen-er-career-move
+- https://www.nursingmastery.com/workbooks/after-exam/specialty-cert-career-move
+- https://www.nursingmastery.com/workbooks/job-checklist
+- https://www.nursingmastery.com/workbooks/interview-prep
+- https://www.nursingmastery.com/workbooks/questions-to-ask
+
+## news (7 pages)
+
+- https://www.nursingmastery.com/news
+- https://www.nursingmastery.com/news/2026-12-25
+- https://www.nursingmastery.com/news/2026-12-18
+- https://www.nursingmastery.com/news/2026-12-11
+- https://www.nursingmastery.com/news/2026-12-04
+- https://www.nursingmastery.com/news/2026-11-27
+- https://www.nursingmastery.com/news/2026-11-20
+
+## for-schools (5 pages)
+
+- https://www.nursingmastery.com/for-schools/np
+- https://www.nursingmastery.com/for-schools/np/fnp
+- https://www.nursingmastery.com/for-schools/np/pmhnp
+- https://www.nursingmastery.com/for-schools/np/agacnp
+- https://www.nursingmastery.com/for-schools/np/agpcnp
+
+## start (3 pages)
+
+- https://www.nursingmastery.com/start/first-shift
 - https://www.nursingmastery.com/start/better-shift
 - https://www.nursingmastery.com/start/big-shift
-- https://www.nursingmastery.com/start/first-shift
 
-## advanced-practice (1 pages)
+## advanced-practice (2 pages)
 
-- [Advanced practice nursing roles - Nursing Mastery](https://www.nursingmastery.com/advanced-practice) — A focused lane for NP, FNP, APRN, CRNA, CNM, and DNP career moves.
+- https://www.nursingmastery.com/advanced-practice
+- https://www.nursingmastery.com/advanced-practice/launch
 
-## employers (1 pages)
+## about (1 pages)
 
-- [Nursing workplaces and employers - Nursing Mastery](https://www.nursingmastery.com/employers) — Hospitals, health systems, staffing partners, and other employers behind current nursing openings.
+- https://www.nursingmastery.com/about
 
-## for-employers (1 pages)
+## ai-assistants (1 pages)
 
-- [You're not short on nurses. You're late to them. - Nursing Mastery for hospitals - Nursing Mastery](https://www.nursingmastery.com/for-employers) — The nurses who fill your units in two years are studying for their boards tonight. Handraise, Marquee, The Twenty, and The Walkthrough — how a hospital meets them first.
+- https://www.nursingmastery.com/ai-assistants
+
+## contact (1 pages)
+
+- https://www.nursingmastery.com/contact
 
 ## home (1 pages)
 
-- [Nursing Mastery — Your nursing career companion - Nursing Mastery](https://www.nursingmastery.com) — Stories, career tools, live nursing opportunities, and honest guidance for students, new grads, and early-career nurses.
-
-## jobs (1 pages)
-
-- [Nursing jobs with pay and workplace context - Nursing Mastery](https://www.nursingmastery.com/jobs) — Search current nursing jobs across the U.S. — clear employers and workplaces, posted dates, pay where it's published, and real workplace photos.
-
-## mira (1 pages)
-
-- [Mira — by Nursing Mastery - Nursing Mastery](https://www.nursingmastery.com/mira) — A private place to think through your next nursing move.
-
-## news (1 pages)
-
-- [The Briefing — nursing news - Nursing Mastery](https://www.nursingmastery.com/news) — What’s moving in nursing this week — pay, staffing, policy, education — with the publisher and date on every story.
+- https://www.nursingmastery.com/
 
 ## newsletter (1 pages)
 
-- [The Shift Report — the Nursing Mastery newsletter - Nursing Mastery](https://www.nursingmastery.com/newsletter) — A plain-spoken weekly mix of nursing news, pay, and career reads from Nursing Mastery, now in the works.
+- https://www.nursingmastery.com/newsletter
 
-## onboarding (1 pages)
+## path (1 pages)
 
-- [Career Fit Quiz — Nursing Mastery - Nursing Mastery](https://www.nursingmastery.com/onboarding) — About three minutes of questions — then the nursing paths worth testing first, with current roles, pay, and workplaces to compare against them.
-
-## roadmap (1 pages)
-
-- [Your path: the road from last semester to the 2-year mark - Nursing Mastery](https://www.nursingmastery.com/roadmap) — Six chapters from last semester to the 2-year mark, two clocks that run at once, and apps that fit where you are. Three answers sketch your route.
+- https://www.nursingmastery.com/path
 
 ## series (1 pages)
 
-- https://www.nursingmastery.com/series/the-pay-reality
-
-## story (1 pages)
-
-- [Nursing Mastery — nobody tells you how to pick](https://www.nursingmastery.com/story) — A short film: from the night you are still looking to the unit you find.
+- https://www.nursingmastery.com/series
