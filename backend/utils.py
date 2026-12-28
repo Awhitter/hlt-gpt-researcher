@@ -1,11 +1,13 @@
-import aiofiles
+import asyncio
 import logging
-import urllib
-import mistune
 import os
+import urllib
 from pathlib import Path
 
+import aiofiles
+
 from gpt_researcher.research_run_store import get_outputs_dir
+from gpt_researcher.utils.report_export import render_docx, render_pdf
 
 logger = logging.getLogger(__name__)
 
@@ -45,32 +47,6 @@ async def write_text_to_md(text: str, filename: str = "") -> str:
     await write_to_file(str(file_path), text)
     return urllib.parse.quote(str(file_path))
 
-def _preprocess_images_for_pdf(text: str) -> str:
-    """Convert web image URLs to absolute file paths for PDF generation.
-    
-    Transforms /outputs/images/... URLs to absolute file:// paths that
-    weasyprint can resolve.
-    """
-    import re
-    
-    base_path = os.path.abspath(".")
-    
-    # Pattern to find markdown images with /outputs/ URLs
-    def replace_image_url(match):
-        alt_text = match.group(1)
-        url = match.group(2)
-        
-        # Convert /outputs/... to absolute path
-        if url.startswith("/outputs/"):
-            abs_path = os.path.join(base_path, url.lstrip("/"))
-            return f"![{alt_text}]({abs_path})"
-        return match.group(0)
-    
-    # Match ![alt text](/outputs/images/...)
-    pattern = r'!\[([^\]]*)\]\((/outputs/[^)]+)\)'
-    return re.sub(pattern, replace_image_url, text)
-
-
 async def write_md_to_pdf(text: str, filename: str = "") -> str:
     """Converts Markdown text to a PDF file and returns the file path.
 
@@ -88,18 +64,7 @@ async def write_md_to_pdf(text: str, filename: str = "") -> str:
         current_dir = os.path.dirname(os.path.abspath(__file__))
         css_path = os.path.join(current_dir, "styles", "pdf_styles.css")
         
-        # Preprocess image URLs for PDF compatibility
-        processed_text = _preprocess_images_for_pdf(text)
-        
-        # Set base_url to current directory for resolving any remaining relative paths
-        base_url = os.path.abspath(".")
-        from md2pdf.core import md2pdf
-        md2pdf(
-            file_path,
-            raw=processed_text,
-            css=css_path,
-            base_url=base_url,
-        )
+        await asyncio.to_thread(render_pdf, text, file_path, css_path, get_outputs_dir())
         logger.info(f"PDF report written to {file_path}")
     except Exception as e:
         logger.error(f"Error in converting Markdown to PDF: {e}")
@@ -120,18 +85,7 @@ async def write_md_to_word(text: str, filename: str = "") -> str:
     file_path = _output_path(filename, "docx")
 
     try:
-        from docx import Document
-        from htmldocx import HtmlToDocx
-        # Convert report markdown to HTML
-        html = mistune.html(text)
-        # Create a document object
-        doc = Document()
-        # Convert the html generated from the report to document format
-        HtmlToDocx().add_html_to_document(html, doc)
-
-        # Saving the docx document to file_path
-        doc.save(str(file_path))
-
+        await asyncio.to_thread(render_docx, text, file_path, get_outputs_dir())
         logger.info(f"DOCX report written to {file_path}")
 
         encoded_file_path = urllib.parse.quote(str(file_path))

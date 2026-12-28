@@ -222,10 +222,11 @@ Automation: `.github/workflows/audience-sweep.yml` (Mondays) runs a deep
 audience-scoped report against the hosted API, refreshes the recruiting
 content inventory, and opens a PR into `my-docs/audience/`; it needs the
 `API_AUTH_KEY` and `FIRECRAWL_API_KEY` repo secrets.
-`.github/workflows/upstream-sync.yml` (Mondays) merges
-`assafelovic/gpt-researcher` main into a `sync/upstream-*` branch, runs the
-HLT test suite, and opens an AI-reviewable PR (with conflict markers
-committed when the merge conflicts).
+`.github/workflows/upstream-sync.yml` (Mondays) goes red when
+`assafelovic/gpt-researcher` ships a safety fix we don't have, and lists it.
+The fork is too far from upstream to merge by machine (72 files conflict on
+28 Dec 2026), so bring fixes over by hand and record each one in
+`.github/upstream-ported.txt`.
 
 Katailyst registry: this service is registered as the tier-1 capability
 `tool:http-api-https-gpt-researcher-api-production-up-railway-app-post-report`
