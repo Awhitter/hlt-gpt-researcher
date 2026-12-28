@@ -1,0 +1,18 @@
+# Upstream safety fixes already dealt with: ours by hand, covered by our own code, or not about us.
+# The Monday job leaves these out of its list. One per line: commit, then where ours is.
+12023004 gpt_researcher/utils/report_export.py
+3080b0c4 frontend/scripts.js, frontend/index.html; the team UI escapes HTML in frontend/nextjs/helpers/markdownHelper.ts
+c5701ee9 frontend/scripts.js
+ac64c358 gpt_researcher/utils/url_security.py; scraping is guarded in gpt_researcher/source_policy.py
+d341e5d2 _sanitize_client_mcp_configs in backend/server/hlt_extensions.py
+2c1621f7 not ours: we have no citation verifier
+99d7fcf9 not ours: our multi_agents never receives MCP settings
+e4e371f3 not ours: a note about a search plugin we don't have
+a18bfb71 not a safety fix: how token counts are shown
+4a52a599 gpt_researcher/scraper/scraper.py, gpt_researcher/document/online_document.py
+0e7fead7 not ours: we have no step that downloads images to describe them
+ce5f8b5e not ours: Render builds from a clean checkout, so no local files reach an image
+94ee1f71 not ours: a results cache we don't have
+bfec75e5 not a safety fix: guesses a document's type after a redirect
+a81deda1 not a safety fix: the same guess, earlier
+766861ac not a safety fix: benchmarks

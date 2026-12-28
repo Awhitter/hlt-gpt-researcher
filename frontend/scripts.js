@@ -575,22 +575,27 @@ const GPTResearcher = (() => {
       // Make sure links object exists
       const links = entry.links || {};
 
+      // History comes from storage or an imported file, so treat it as untrusted.
+      const linkAction = (href, title, icon, label) => href
+        ? `<a href="${escapeAttribute(href)}" class="history-entry-action" target="_blank" title="${title}"><i class="fas ${icon}"></i> ${label}</a>`
+        : '';
+
       // Build the HTML for the entry with enhanced formatting
-      entryElement.innerHTML = `
+      entryElement.innerHTML = sanitizeHtml(`
         <div class="history-entry-header">
-          <h4 class="history-entry-title">${entry.prompt || 'Unnamed Research'}</h4>
+          <h4 class="history-entry-title">${escapeHtml(entry.prompt || 'Unnamed Research')}</h4>
           ${timestampHTML}
         </div>
         <div class="history-entry-format">
-          ${links.pdf ? `<a href="${links.pdf}" class="history-entry-action" target="_blank" title="Open PDF Report"><i class="fas fa-file-pdf"></i> PDF</a>` : ''}
-          ${links.docx ? `<a href="${links.docx}" class="history-entry-action" target="_blank" title="Open Word Document"><i class="fas fa-file-word"></i> Word</a>` : ''}
-          ${links.md ? `<a href="${links.md}" class="history-entry-action" target="_blank" title="Open Markdown File"><i class="fas fa-file-lines"></i> MD</a>` : ''}
-          ${links.json ? `<a href="${links.json}" class="history-entry-action" target="_blank" title="Open JSON Data"><i class="fas fa-file-code"></i> JSON</a>` : ''}
+          ${linkAction(links.pdf, 'Open PDF Report', 'fa-file-pdf', 'PDF')}
+          ${linkAction(links.docx, 'Open Word Document', 'fa-file-word', 'Word')}
+          ${linkAction(links.md, 'Open Markdown File', 'fa-file-lines', 'MD')}
+          ${linkAction(links.json, 'Open JSON Data', 'fa-file-code', 'JSON')}
         </div>
         <div class="history-entry-actions">
           <button class="history-entry-action delete-entry" title="Delete this research entry"><i class="fas fa-trash-alt"></i></button>
         </div>
-      `;
+      `);
 
       // Add action button handlers
       const deleteBtn = entryElement.querySelector('.delete-entry');
@@ -1039,11 +1044,25 @@ const GPTResearcher = (() => {
     };
   }
 
+  // Sanitize HTML before inserting it into the DOM. Report and agent content is
+  // derived from untrusted sources (scraped web pages and LLM output), so it
+  // must be sanitized to prevent cross-site scripting (XSS).
+  const sanitizeHtml = (html) => {
+    if (typeof DOMPurify !== 'undefined') {
+      return DOMPurify.sanitize(html, { ADD_ATTR: ['target'] });
+    }
+    // Defensive fallback if DOMPurify failed to load: escape everything.
+    console.warn('DOMPurify not loaded; escaping content as a fallback.');
+    const tmp = document.createElement('div');
+    tmp.textContent = html;
+    return tmp.innerHTML;
+  };
+
   const addAgentResponse = (data) => {
     const output = document.getElementById('output');
     const responseDiv = document.createElement('div');
     responseDiv.className = 'agent_response';
-    responseDiv.innerHTML = data.output; // Assuming data.output is safe HTML or simple text from agent
+    responseDiv.innerHTML = sanitizeHtml(data.output);
     output.appendChild(responseDiv);
     output.scrollTop = output.scrollHeight;
     output.style.display = 'block';
@@ -1077,8 +1096,9 @@ const GPTResearcher = (() => {
   const writeReport = (data, converter, isFinal = false, append = false) => {
     const reportContainer = document.getElementById('reportContainer');
 
-    // Convert markdown to HTML
-    const markdownOutput = converter.makeHtml(data.output);
+    // Convert markdown to HTML, then sanitize to prevent XSS from untrusted
+    // report content (scraped pages / LLM output).
+    const markdownOutput = sanitizeHtml(converter.makeHtml(data.output));
 
     // If this is the final report or we should append
     if (isFinal) {
@@ -1951,7 +1971,7 @@ const GPTResearcher = (() => {
     }
 
     // Set message content
-    messageEl.innerHTML = isUser ? escapeHtml(processedMessage) : processedMessage;
+    messageEl.innerHTML = isUser ? escapeHtml(processedMessage) : sanitizeHtml(processedMessage);
 
     // Add timestamp
     const timestampEl = document.createElement('div');
@@ -2006,6 +2026,8 @@ const GPTResearcher = (() => {
     div.textContent = text;
     return div.innerHTML;
   }
+
+  const escapeAttribute = (text) => escapeHtml(text).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
   // Initialize expand buttons
   const initExpandButtons = () => {

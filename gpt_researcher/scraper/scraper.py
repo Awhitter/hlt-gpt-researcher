@@ -16,6 +16,7 @@ from gpt_researcher.source_policy import (
     require_policy_source_url,
 )
 from gpt_researcher.utils.imports import check_pkg
+from gpt_researcher.utils.url_security import validate_redirect_hook, validate_url
 from gpt_researcher.utils.workers import WorkerPool
 
 from . import (
@@ -84,6 +85,8 @@ class Scraper:
             self.session._gptr_enforce_public_network = True
             self.session._gptr_source_policy = self.source_policy
             self.session.hooks["response"].append(self._validate_response_url)
+        else:
+            self.session.hooks["response"].append(validate_redirect_hook)
         self.scraper = scraper
         dependency = OPTIONAL_SCRAPER_DEPENDENCIES.get(self.scraper)
         if dependency:
@@ -135,6 +138,8 @@ class Scraper:
                         link,
                         resolve_dns=True,
                     )
+                else:
+                    await asyncio.to_thread(validate_url, link)
                 Scraper = self.get_scraper(link)
                 scraper = Scraper(link, session)
 

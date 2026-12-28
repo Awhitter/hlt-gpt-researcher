@@ -74,7 +74,7 @@ jobs:
         run: |
           pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pytest pytest-asyncio
+          pip install pytest pytest-asyncio pypdf
 
       # Explicit list rather than the whole tests/ tree: the rest of the suite
       # reaches for OPENAI_API_KEY / TAVILY_API_KEY and would fail or skip.
@@ -113,6 +113,9 @@ jobs:
             tests/test_vercel_gateway.py \
             tests/test_research_images.py \
             tests/test_report_artifacts.py \
+            tests/test_report_export.py \
+            tests/test_url_security.py \
+            tests/test_redirect_security.py \
             tests/test_research_run_store.py \
             tests/test_numeric_grounding.py \
             tests/test_numeric_grounding_patch_contract.py
@@ -144,7 +147,7 @@ jobs:
       # it silently reopening. teamAccess.test.mjs needs the typescript dep,
       # which is why it runs after install rather than standalone.
       - name: Run team-access, middleware gate, and progress tests
-        run: node --test middleware.matcher.test.mjs lib/teamAccess.test.mjs lib/reportTrust.test.mjs lib/researchProgress.test.mjs lib/suggestions.test.mjs lib/chatBoxSettings.test.mjs helpers/markdownHelper.test.mjs utils/reportArtifacts.test.mjs
+        run: node --test middleware.matcher.test.mjs lib/teamAccess.test.mjs lib/reportTrust.test.mjs lib/researchProgress.test.mjs lib/suggestions.test.mjs lib/chatBoxSettings.test.mjs helpers/markdownHelper.test.mjs utils/reportArtifacts.test.mjs ../../tests/frontend/test_untrusted_html.cjs
 
       - name: Typecheck
         run: ./node_modules/.bin/tsc --noEmit

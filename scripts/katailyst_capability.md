@@ -48,4 +48,4 @@ automatically consult the top related prior reports so research compounds.
 - Weekly audience sweeps (automated Monday GitHub Action).
 
 Owner repo: Awhitter/hlt-gpt-researcher-1 (fork of assafelovic/gpt-researcher,
-weekly upstream-sync automation).
+checked weekly for upstream safety fixes).

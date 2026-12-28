@@ -1,8 +1,12 @@
-import aiofiles
+import asyncio
+import os
 import urllib
 import uuid
-import mistune
-import os
+
+import aiofiles
+
+from gpt_researcher.research_run_store import get_outputs_dir
+from gpt_researcher.utils.report_export import render_docx, render_pdf
 
 async def write_to_file(filename: str, text: str) -> None:
     """Asynchronously write text to a file in UTF-8 encoding.
@@ -54,12 +58,7 @@ async def write_md_to_pdf(text: str, path: str) -> str:
         current_dir = os.path.dirname(os.path.abspath(__file__))
         css_path = os.path.join(current_dir, "pdf_styles.css")
         
-        # Moved imports to inner function to avoid known import errors with gobject-2.0
-        from md2pdf.core import md2pdf
-        md2pdf(file_path,
-               raw=text,
-               css=css_path,
-               base_url=None)
+        await asyncio.to_thread(render_pdf, text, file_path, css_path, get_outputs_dir())
         print(f"Report written to {file_path}")
     except Exception as e:
         print(f"Error in converting Markdown to PDF: {e}")
@@ -82,18 +81,7 @@ async def write_md_to_word(text: str, path: str) -> str:
     file_path = f"{path}/{task}.docx"
 
     try:
-        from htmldocx import HtmlToDocx
-        from docx import Document
-        # Convert report markdown to HTML
-        html = mistune.html(text)
-        # Create a document object
-        doc = Document()
-        # Convert the html generated from the report to document format
-        HtmlToDocx().add_html_to_document(html, doc)
-
-        # Saving the docx document to file_path
-        doc.save(file_path)
-
+        await asyncio.to_thread(render_docx, text, file_path, get_outputs_dir())
         print(f"Report written to {file_path}")
 
         encoded_file_path = urllib.parse.quote(file_path)

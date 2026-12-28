@@ -29,8 +29,7 @@ langfuse = ">=3.8.0"
 loguru = "^0.7.2"
 lxml = { version = ">=4.9.2", extras = ["html_clean"] }
 markdown = ">=3.5.1"
-md2pdf = ">=3.1.0"
-mistune = "^3.0.2"
+mistune = "^3.3.4"
 openai = ">=1.3.3"
 pydantic = ">=2.5.1"
 PyMuPDF = ">=1.23.6"
@@ -84,7 +83,7 @@ dependencies = [
     "attrs>=25.3.0",
     "backoff>=2.2.1",
     "beautifulsoup4>=4.12.2",
-    "brotli>=1.1.0",
+    "brotli>=1.2.0",
     "certifi>=2025.4.26",
     "cffi>=1.17.1",
     "chardet>=5.2.0",
@@ -148,8 +147,7 @@ dependencies = [
     "markupsafe>=3.0.2",
     "marshmallow>=3.26.1",
     "mcp>=1.9.1,<2",
-    "md2pdf>=3.1.0",
-    "mistune>=3.1.3",
+    "mistune>=3.3.4",
     "multidict>=6.4.4",
     "mypy-extensions>=1.1.0",
     "nest-asyncio>=1.6.0",
@@ -207,7 +205,7 @@ dependencies = [
     "unstructured-client>=0.35.0",
     "urllib3>=2.4.0",
     "uvicorn>=0.34.2",
-    "weasyprint>=65.1 ; sys_platform != 'win32'",
+    "weasyprint>=70.0",
     "webencodings>=0.5.1",
     "websockets>=15.0.1",
     "win32-setctime>=1.2.0",
