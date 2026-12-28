@@ -1656,6 +1656,67 @@ def test_a_spare_call_never_takes_the_only_account_known_to_have_its_model():
     assert seen == []
 
 
+def test_a_call_with_nothing_else_left_gets_the_kept_account_last():
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers["Authorization"])
+        return httpx.Response(200, text=finished("ok"))
+
+    door = spare_door(FakePool(["seat-1", "seat-2"]), handler, max_spare_inflight_per_seat=2, max_inflight_per_seat=2)
+    door.complete_responses(REVIEW, last=True)
+    assert seen == ["Bearer token-seat-2"]
+    # The other account is full, so the kept one takes it, up to the everyday number of calls.
+    door._acquire_seat("seat-2")
+    door._acquire_seat("seat-2")
+    door._acquire_seat("seat-1")
+    door.complete_responses(REVIEW, last=True)
+    assert seen[-1] == "Bearer token-seat-1"
+    door._acquire_seat("seat-1")
+    with pytest.raises(door_module.PlanDoorError) as refused:
+        door.complete_responses(REVIEW, last=True)
+    # A place comes free in a moment: the caller waits for it, and everyone else is still answered.
+    assert (refused.value.status, refused.value.kind) == (503, "no_spare_account")
+    door.complete_responses(REVIEW)
+    assert [row["inFlight"] for row in door.accounts()["accounts"]] == [2, 2]
+
+
+@pytest.mark.parametrize("second", [["gpt-6.2-sol"], None])
+def test_a_call_with_nothing_else_left_uses_the_only_account_with_its_model(second):
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers["Authorization"])
+        return httpx.Response(200, text=finished("ok"))
+
+    # 27 December: two accounts ready, one of them without the reviewer's model, and every review was refused.
+    door = spare_door(FakePool(["seat-1", "seat-2"]), handler, models={"seat-1": ["gpt-6.3-astra"], "seat-2": second})
+    with pytest.raises(door_module.PlanDoorError):
+        door.complete_responses(REVIEW, spare=True)
+    assert seen == []
+    assert door.complete_responses(REVIEW, last=True)["status"] == "completed"
+
+
+def test_a_call_with_nothing_else_left_moves_on_when_its_account_runs_out():
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers["Authorization"])
+        if request.headers["Authorization"] == "Bearer token-seat-2":
+            return httpx.Response(429, json={"error": {"type": "usage_limit_reached"}})
+        return httpx.Response(200, text=finished("ok"))
+
+    door = spare_door(FakePool(["seat-1", "seat-2"]), handler)
+    assert door.complete_responses(REVIEW, last=True)["status"] == "completed"
+    assert seen == ["Bearer token-seat-2", "Bearer token-seat-1"]
+
+    # Every account used up is said as itself, so the caller goes on to its paid key.
+    door = spare_door(FakePool(["seat-1", "seat-2"]), lambda _request: httpx.Response(429, json={"error": {"type": "usage_limit_reached"}}))
+    with pytest.raises(door_module.PlanDoorError) as busy:
+        door.complete_responses(REVIEW, last=True)
+    assert (busy.value.status, busy.value.kind) == (429, "plans_busy")
+
+
 def test_the_kept_account_stays_the_same_while_its_sign_in_is_refreshed():
     class RefreshingPool(FakePool):
         def select(self):
@@ -1720,6 +1781,8 @@ def test_the_spare_header_is_read_and_a_kept_account_is_not_reported_as_a_miss(m
     assert (refused.status_code, refused.json()["error"]["type"]) == (503, "no_spare_account")
     assert seen == []
     assert door.last_failure is None
+    last = client.post("/plan/v1/responses", json=REVIEW, headers={**key, "X-Plan-Spare": "last"})
+    assert (last.status_code, seen) == (200, ["Bearer token-seat-1"])
     answered = client.post("/plan/v1/responses", json=REVIEW, headers=key).json()
     assert answered["object"] == "response"
     assert answered["status"] == "completed"

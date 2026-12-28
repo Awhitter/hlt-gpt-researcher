@@ -299,6 +299,10 @@ leaves a third of the door's places to everyone else. With only that first accou
 two thirds of the places taken, it is answered `503 no_spare_account`, which is not recorded as a miss. An account whose model list could not be read
 takes no such call. A stall or an error on another account is still reported as itself.
 
+`X-Plan-Spare: last` is the same call from a caller whose own fallback is used up. It is given the other accounts
+first, and the kept one only when none of them has a place for it, up to 3 calls at once
+(`PLAN_DOOR_MAX_INFLIGHT_PER_SEAT`). So one account running out never stops a review while another is ready.
+
 Send `prompt_cache_key` with every call of one conversation (a code review, a chat). The door keeps that
 conversation on one account and names it to ChatGPT, which then reads the long start of the prompt from its cache
 instead of counting it again. ChatGPT gets a hash, never the key itself. Without a key, long instructions do the
