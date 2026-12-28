@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import importlib.util
 import json
+import re
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -1724,6 +1725,32 @@ def test_the_spare_header_is_read_and_a_kept_account_is_not_reported_as_a_miss(m
     assert answered["status"] == "completed"
     assert answered["plan"]["served"] is True
     assert answered["plan"]["model"] == "openai/gpt-6.3-astra"
+
+
+def test_a_conversation_is_named_to_chatgpt_so_its_long_prompt_stays_cached():
+    sent: list[tuple[str | None, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append((request.headers.get("session-id"), json.loads(request.content).get("prompt_cache_key")))
+        return httpx.Response(200, text=finished("ok"))
+
+    door = spare_door(FakePool(["seat-1", "seat-2"]), handler)
+    first = {**REVIEW, "prompt_cache_key": "review-1"}
+    door.complete_responses(first, spare=True)
+    door.complete_responses({**first, "input": [{"role": "user", "content": "Now read the tests."}]}, spare=True)
+    door.complete({"model": REVIEW["model"], "messages": REVIEW["input"], "prompt_cache_key": "review-1"})
+    door.complete_responses({**REVIEW, "prompt_cache_key": "review-2"}, spare=True)
+    door.complete_responses(REVIEW)
+
+    one, _again, _chat, other, unnamed = sent
+    assert sent[:3] == [one] * 3
+    assert one[0] == one[1] and other[0] == other[1] != one[0]
+    assert unnamed == (None, None)
+    # The caller's own key stays here, and any key at all is safe in a header.
+    assert "review-1" not in one[0]
+    for key in ("a\r\nAuthorization: x", "\ud800", "k" * 5000):
+        assert re.fullmatch(r"pck_[0-9a-f]{32}", door_module.conversation_id(key))
+        door.complete_responses({**REVIEW, "prompt_cache_key": key})
 
 
 def test_sticky_prefix_affinity_routes_same_long_prompt_to_same_seat_and_overflows_cleanly():
