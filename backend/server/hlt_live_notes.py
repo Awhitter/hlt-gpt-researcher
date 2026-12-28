@@ -240,13 +240,17 @@ def refresh(katailyst_url: str, katailyst_token: str | None) -> bool:
 
 
 def start(
-    stop: threading.Event, katailyst_url: str, katailyst_token: str | None
+    stop: threading.Event, katailyst_url: str, katailyst_token: Callable[[], str | None]
 ) -> threading.Thread:
-    """Refresh now and then daily, sooner after a failure, until ``stop``."""
+    """Refresh now and then daily, sooner after a failure, until ``stop``.
+
+    The token is asked for each time, because one read at start is out of date
+    by the next day.
+    """
 
     def loop() -> None:
         while not stop.is_set():
-            ok = refresh(katailyst_url, katailyst_token)
+            ok = refresh(katailyst_url, katailyst_token())
             stop.wait(REFRESH_SECONDS if ok else RETRY_SECONDS)
 
     thread = threading.Thread(target=loop, name="hlt-live-notes", daemon=True)

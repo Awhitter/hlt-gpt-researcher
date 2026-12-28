@@ -55,6 +55,7 @@ backend/server/hlt_scope_inference.py Auto scope (heuristics → optional FAST_L
 backend/server/hlt_brain.py           /api/brain/* estate context, library, Linear
 backend/server/hlt_media.py           Cloudinary for the media scope
 backend/server/hlt_text.py            shared tokenizer / stopwords
+backend/server/hlt_render_identity.py the service's Render identity, its credential for Katailyst
 mcp_server/tools.py                   MCP tools (default scope="auto")
 mcp_server/automation_research.py     strict executor/routes/readback · blocking compatibility + async jobs · no delivery
 mcp_server/automation_research_contracts.py  versioned HTTP/K2 contract · identity · capacity/deadline config
@@ -223,6 +224,12 @@ Automation: the hosted API and MCP services each refresh two notes in their own
 posts Katailyst's Monday listening job collected, and
 `recruiting/content-inventory.md`, from the site's sitemap. Nurses' posts stay on
 the server: this repository is public, so never commit `this-week.md`.
+
+Katailyst access: on Render, both services sign in to katailyst.com with their
+own identity (`hlt_render_identity.py`) once `MONGODB_ATLAS_OIDC_AUDIENCE` is
+set to `https://katailyst.com/mcp`. Without that setting they use
+`KATAILYST2_MCP_TOKEN`, as a laptop does.
+
 `.github/workflows/upstream-sync.yml` (Mondays) goes red when
 `assafelovic/gpt-researcher` ships a safety fix we don't have, and lists it.
 The fork is too far from upstream to merge by machine (72 files conflict on

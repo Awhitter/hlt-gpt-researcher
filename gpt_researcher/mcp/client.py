@@ -7,6 +7,8 @@ import asyncio
 import logging
 from typing import List, Dict, Any, Optional
 
+import httpx
+
 try:
     from langchain_mcp_adapters.client import MultiServerMCPClient
     HAS_MCP_ADAPTERS = True
@@ -77,6 +79,11 @@ class MCPClientManager:
                 connection_headers = config.get("connection_headers")
                 if connection_headers and isinstance(connection_headers, dict):
                     server_config["headers"] = connection_headers
+                # Only server code can put an Auth object here. Anything a
+                # browser sends arrives as JSON and is ignored.
+                connection_auth = config.get("connection_auth")
+                if isinstance(connection_auth, httpx.Auth):
+                    server_config["auth"] = connection_auth
             
             # Handle stdio transport configuration
             if server_config.get("transport") == "stdio":

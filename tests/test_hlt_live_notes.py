@@ -116,9 +116,11 @@ def test_one_unreadable_part_keeps_the_old_page_list():
 def test_the_daily_loop_stops_with_the_server(monkeypatch):
     stop = threading.Event()
     ran = threading.Event()
-    monkeypatch.setattr(notes, "refresh", lambda url, token: ran.set() or True)
-    thread = notes.start(stop, "https://k2.example/mcp", None)
+    seen = []
+    monkeypatch.setattr(notes, "refresh", lambda url, token: seen.append(token) or ran.set() or True)
+    thread = notes.start(stop, "https://k2.example/mcp", lambda: "read just now")
     assert ran.wait(5)
+    assert seen == ["read just now"]
     stop.set()
     thread.join(5)
     assert not thread.is_alive()
