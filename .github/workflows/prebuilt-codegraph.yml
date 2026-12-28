@@ -1,0 +1,154 @@
+name: Prebuilt Codegraph Monoliths
+
+# Weekly (and on-demand) builder producing `.gitnexus` structural graph tarballs for
+# the large HLT monoliths (`katailyst2`, `nursing-mastery`, `scrapervault`) so the
+# 2 GB Render `hlt-codegraph` service can sync fresh structural graphs at $0/mo extra
+# via `CODEGRAPH_PREBUILT_GRAPH_URL_TEMPLATE` (`services/codegraph/sync_prebuilt_graph.py`).
+on:
+  schedule:
+    # Sundays 07:15 UTC (1:15 AM Central), clear of nightly system-map and registry jobs.
+    - cron: '15 7 * * 0'
+  workflow_dispatch:
+    inputs:
+      repos:
+        description: 'Comma-separated repo slugs to build (default: katailyst2,nursing-mastery,scrapervault)'
+        required: false
+        default: 'katailyst2,nursing-mastery,scrapervault'
+      upload:
+        description: 'Upload built tarballs to CODEGRAPH_PREBUILT_GRAPH_UPLOAD_URL_TEMPLATE'
+        required: false
+        type: boolean
+        default: true
+
+concurrency:
+  group: prebuilt-codegraph-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-graphs:
+    name: Build & verify prebuilt .gitnexus tarballs
+    runs-on: ${{ vars.RUNNER_X64 || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Install pinned gitnexus matching services/codegraph/Dockerfile
+        run: |
+          GITNEXUS_VERSION="$(awk -F= '/^ARG GITNEXUS_VERSION=/{print $2; exit}' services/codegraph/Dockerfile)"
+          echo "Installing gitnexus@${GITNEXUS_VERSION}"
+          npm install --global "gitnexus@${GITNEXUS_VERSION}"
+          gitnexus --version
+
+      - name: Build, validate, and optionally upload monolith .gitnexus tarballs
+        env:
+          REPOS_CSV: ${{ github.event.inputs.repos || 'katailyst2,nursing-mastery,scrapervault' }}
+          DO_UPLOAD: ${{ github.event.inputs.upload != 'false' && 'true' || 'false' }}
+          KATAILYST2_MCP_TOKEN: ${{ secrets.KATAILYST2_MCP_TOKEN }}
+          CODEGRAPH_PREBUILT_GRAPH_UPLOAD_URL_TEMPLATE: ${{ secrets.CODEGRAPH_PREBUILT_GRAPH_UPLOAD_URL_TEMPLATE }}
+          CODEGRAPH_PREBUILT_GRAPH_TOKEN: ${{ secrets.CODEGRAPH_PREBUILT_GRAPH_TOKEN }}
+        run: |
+          set -euo pipefail
+          { set +x; } 2>/dev/null
+
+          if [ -z "${KATAILYST2_MCP_TOKEN:-}" ]; then
+            echo "::error::KATAILYST2_MCP_TOKEN secret is not configured; cannot mint read-only GitHub clone tokens."
+            exit 1
+          fi
+
+          WORK="$RUNNER_TEMP/codegraph-build"
+          OUT="$RUNNER_TEMP/codegraph-out"
+          mkdir -p "$WORK" "$OUT"
+          export GITNEXUS_HOME="$WORK/gitnexus-home"
+          mkdir -p "$GITNEXUS_HOME"
+
+          repo_full_for_slug() {
+            case "$1" in
+              katailyst2) echo "Awhitter/katailyst2" ;;
+              nursing-mastery) echo "Awhitter/nursing-mastery" ;;
+              scrapervault) echo "Awhitter/the-vault" ;;
+              mmm2) echo "Awhitter/MMM2" ;;
+              ebb) echo "Awhitter/evidence-based-business" ;;
+              design-registry) echo "Awhitter/Design-registry" ;;
+              hlt-map) echo "Awhitter/hlt-map" ;;
+              mira) echo "Awhitter/Mira" ;;
+              hlt-gpt-researcher) echo "Awhitter/hlt-gpt-researcher" ;;
+              *) return 1 ;;
+            esac
+          }
+
+          IFS=',' read -ra SLUGS <<< "$REPOS_CSV"
+          FULL_LIST=()
+          for raw in "${SLUGS[@]}"; do
+            slug="$(echo "$raw" | xargs)"
+            [ -n "$slug" ] || continue
+            full="$(repo_full_for_slug "$slug")" || { echo "::error::Unknown codegraph slug: $slug"; exit 1; }
+            FULL_LIST+=("$full")
+          done
+
+          # Mint one-hour read-only tokens via Katailyst's GitHub App (same helper as Render reindex.sh).
+          MINT_JSON="$(python3 services/codegraph/mint_github_token.py "${FULL_LIST[@]}")"
+
+          for raw in "${SLUGS[@]}"; do
+            slug="$(echo "$raw" | xargs)"
+            [ -n "$slug" ] || continue
+            full="$(repo_full_for_slug "$slug")"
+            token="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); k=sys.argv[2].lower(); t=(d.get("tokens") or {}).get(k) or (d.get("tokens") or {}).get(sys.argv[2]) or ""; print(t)' "$MINT_JSON" "$full")"
+            if [ -z "$token" ]; then
+              echo "::error::No minted read-only token returned for $full"
+              exit 1
+            fi
+            echo "::add-mask::$token"
+
+            dest="$WORK/$slug"
+            rm -rf "$dest"
+            echo "=== Cloning $full into $dest ==="
+            GIT_TERMINAL_PROMPT=0 git -c "http.extraHeader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$token" | base64 -w0)" \
+              clone --depth=1 "https://github.com/${full}.git" "$dest"
+
+            echo "=== Analyzing $slug with gitnexus ==="
+            (cd "$dest" && NODE_OPTIONS="--max-old-space-size=6144" gitnexus analyze)
+
+            tarball="$OUT/${slug}.tar.gz"
+            echo "=== Packaging $tarball (regular files strictly under .gitnexus/) ==="
+            tar -C "$dest" --format=ustar -czf "$tarball" .gitnexus
+            ls -lh "$tarball"
+
+            echo "=== Verifying archive safety with sync_prebuilt_graph.py ==="
+            verify_dir="$WORK/verify-${slug}"
+            rm -rf "$verify_dir" && mkdir -p "$verify_dir"
+            python3 - "$tarball" "$verify_dir" <<'PY'
+          import pathlib, sys
+          sys.path.insert(0, "services/codegraph")
+          import sync_prebuilt_graph as spg
+          archive = pathlib.Path(sys.argv[1]).read_bytes()
+          count = spg.extract_safe_gitnexus_tarball(archive, pathlib.Path(sys.argv[2]))
+          print(f"Verified safe extraction: {count} files under .gitnexus/")
+          PY
+            rm -rf "$verify_dir" "$dest"
+
+            if [ "$DO_UPLOAD" = "true" ] && [ -n "${CODEGRAPH_PREBUILT_GRAPH_UPLOAD_URL_TEMPLATE:-}" ]; then
+              upload_url="${CODEGRAPH_PREBUILT_GRAPH_UPLOAD_URL_TEMPLATE//\{slug\}/$slug}"
+              echo "=== Uploading $slug tarball (zero redirects, bearer auth) ==="
+              auth_args=()
+              if [ -n "${CODEGRAPH_PREBUILT_GRAPH_TOKEN:-}" ]; then
+                auth_args=(-H "Authorization: Bearer ${CODEGRAPH_PREBUILT_GRAPH_TOKEN}")
+              fi
+              curl --fail --silent --show-error --max-time 180 \
+                -X PUT \
+                "${auth_args[@]}" \
+                -H "Content-Type: application/gzip" \
+                -H "x-upsert: true" \
+                --data-binary "@${tarball}" \
+                "$upload_url" >/dev/null
+              echo "Uploaded ${slug}.tar.gz cleanly."
+            else
+              echo "Upload skipped (DO_UPLOAD=${DO_UPLOAD}, template configured=$([ -n "${CODEGRAPH_PREBUILT_GRAPH_UPLOAD_URL_TEMPLATE:-}" ] && echo yes || echo no))."
+            fi
+          done
