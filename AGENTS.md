@@ -218,8 +218,8 @@ partner-API MCP and falls back to the Katailyst tool path. Roadmap and
 Changelog tabs pull live Linear data (projects + recently completed issues,
 5-minute cache) when `LINEAR_API_KEY` is set, falling back to seed entries.
 
-Automation: the hosted API refreshes two notes in `DOC_PATH` when it starts and
-once a day (`backend/server/hlt_live_notes.py`): `audience/this-week.md`, the
+Automation: the hosted API and MCP services each refresh two notes in their own
+`DOC_PATH` when they start and once a day (`backend/server/hlt_live_notes.py`): `audience/this-week.md`, the
 posts Katailyst's Monday listening job collected, and
 `recruiting/content-inventory.md`, from the site's sitemap. Nurses' posts stay on
 the server: this repository is public, so never commit `this-week.md`.

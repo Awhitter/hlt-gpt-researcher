@@ -196,12 +196,10 @@ async def lifespan(app: FastAPI):
     else:
         logger.warning(f"Frontend directory not found: {FRONTEND_DIR}")
     
-    from server.hlt_extensions import _on_host
-    from server.hlt_live_notes import start as start_live_notes
+    from server.hlt_extensions import start_live_notes
 
     stop_live_notes = threading.Event()
-    if _on_host():
-        start_live_notes(stop_live_notes)
+    start_live_notes(stop_live_notes)
 
     logger.info("GPT Researcher API ready - durable research run metadata enabled")
     yield

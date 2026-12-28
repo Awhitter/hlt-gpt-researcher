@@ -120,14 +120,9 @@ async def _call_katailyst(url: str, token: str) -> dict[str, Any]:
     return json.loads(text)
 
 
-def fetch_nurse_posts() -> list[dict[str, Any]] | None:
-    """Posts from Katailyst's Monday listening job, or None without a token."""
-    from .hlt_extensions import _katailyst_mcp_token, _katailyst_mcp_url
-
-    token = _katailyst_mcp_token()
-    if not token:
-        return None
-    payload = asyncio.run(asyncio.wait_for(_call_katailyst(_katailyst_mcp_url(), token), timeout=90))
+def fetch_nurse_posts(url: str, token: str) -> list[dict[str, Any]]:
+    """Posts from Katailyst's Monday listening job."""
+    payload = asyncio.run(asyncio.wait_for(_call_katailyst(url, token), timeout=90))
     return nurse_posts(payload)
 
 
@@ -210,7 +205,7 @@ def _write(subdir: str, name: str, content: str) -> None:
         raise
 
 
-def refresh() -> bool:
+def refresh(katailyst_url: str, katailyst_token: str | None) -> bool:
     """Rewrite both notes. True when neither source failed."""
     ok = True
     try:
@@ -222,27 +217,30 @@ def refresh() -> bool:
     except Exception as exc:  # noqa: BLE001 - the note on disk stays
         ok = False
         logger.warning("Live notes: page list not refreshed: %s", exc)
+    if not katailyst_token:
+        logger.info("Live notes: no Katailyst token, so no nurse posts")
+        return ok
     try:
-        posts = fetch_nurse_posts()
-        if posts is None:
-            logger.info("Live notes: no Katailyst token, so no nurse posts")
-        elif posts:
-            _write("audience", "this-week.md", render_nurse_posts(posts, _today()))
-            logger.info("Live notes: %d nurse posts", len(posts))
-        else:
+        posts = fetch_nurse_posts(katailyst_url, katailyst_token)
+        if not posts:
             raise ValueError("Katailyst's list held no listening posts")
+        _write("audience", "this-week.md", render_nurse_posts(posts, _today()))
+        logger.info("Live notes: %d nurse posts", len(posts))
     except Exception as exc:  # noqa: BLE001 - the note on disk stays
         ok = False
         logger.warning("Live notes: nurse posts not refreshed: %s", exc)
     return ok
 
 
-def start(stop: threading.Event) -> threading.Thread:
+def start(
+    stop: threading.Event, katailyst_url: str, katailyst_token: str | None
+) -> threading.Thread:
     """Refresh now and then daily, sooner after a failure, until ``stop``."""
 
     def loop() -> None:
         while not stop.is_set():
-            stop.wait(REFRESH_SECONDS if refresh() else RETRY_SECONDS)
+            ok = refresh(katailyst_url, katailyst_token)
+            stop.wait(REFRESH_SECONDS if ok else RETRY_SECONDS)
 
     thread = threading.Thread(target=loop, name="hlt-live-notes", daemon=True)
     thread.start()

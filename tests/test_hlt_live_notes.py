@@ -68,9 +68,9 @@ def test_only_listening_posts_are_kept_newest_first():
 
 def test_refresh_reaches_the_audience_tab(docs, monkeypatch):
     monkeypatch.setattr(notes, "fetch_site_pages", lambda: [f"{notes.SITE}/pay"])
-    monkeypatch.setattr(notes, "fetch_nurse_posts", lambda: [LISTENED])
+    monkeypatch.setattr(notes, "fetch_nurse_posts", lambda url, token: [LISTENED])
 
-    assert notes.refresh() is True
+    assert notes.refresh("https://k2.example/mcp", "token") is True
     payload = hlt_brain.get_brain_audience()
     assert "this-week.md" in [doc["filename"] for doc in payload["documents"]]
     assert "content-inventory.md" in [doc["filename"] for doc in payload["recruiting_documents"]]
@@ -82,12 +82,12 @@ def test_a_source_that_fails_leaves_its_note_and_not_the_other(docs, monkeypatch
     (docs / "audience" / "this-week.md").write_text("last week")
     monkeypatch.setattr(notes, "fetch_site_pages", lambda: [f"{notes.SITE}/pay"])
 
-    def refused():
+    def refused(url, token):
         raise RuntimeError("Katailyst refused")
 
     monkeypatch.setattr(notes, "fetch_nurse_posts", refused)
 
-    assert notes.refresh() is False
+    assert notes.refresh("https://k2.example/mcp", "token") is False
     assert (docs / "audience" / "this-week.md").read_text() == "last week"
     assert (docs / "recruiting" / "content-inventory.md").exists()
 
@@ -105,8 +105,8 @@ def test_one_unreadable_part_keeps_the_old_page_list():
 def test_the_daily_loop_stops_with_the_server(monkeypatch):
     stop = threading.Event()
     ran = threading.Event()
-    monkeypatch.setattr(notes, "refresh", lambda: ran.set() or True)
-    thread = notes.start(stop)
+    monkeypatch.setattr(notes, "refresh", lambda url, token: ran.set() or True)
+    thread = notes.start(stop, "https://k2.example/mcp", None)
     assert ran.wait(5)
     stop.set()
     thread.join(5)
