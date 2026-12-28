@@ -82,6 +82,7 @@ jobs:
         run: |
           pytest -q \
             tests/test_agent_boot.py \
+            tests/test_hostinger_box_kit.py \
             tests/test_plan_door.py \
             tests/test_plan_door_single_attempt.py \
             tests/test_plan_door_oauth.py \

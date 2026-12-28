@@ -303,8 +303,9 @@ def test_hostinger_box_kit_cgroup_caps_staggered_crons_and_skills_write_approval
     services = compose["services"]
     for name in ("main-agent", "helper-1", "helper-2"):
         svc = services[name]
-        assert svc["pids_limit"] == 256
-        assert "1800m" in str(svc["mem_limit"])
+        assert "4096" in str(svc["pids_limit"])
+        assert "3g" in str(svc["mem_limit"])
+        assert "1g" in str(svc["shm_size"])
         assert "1.5" in str(svc["cpus"])
     offsets = [str(services[name]["environment"]["HLT_CRON_OFFSET_MIN"]) for name in ("main-agent", "helper-1", "helper-2")]
     assert len(set(offsets)) == 3
