@@ -5,6 +5,7 @@ from pydantic import ValidationError
 from starlette.testclient import TestClient
 
 import mcp_server.server as mcp_server
+from backend.server import hlt_live_notes
 from mcp_server.server import app, mcp
 from mcp_server.tools import SourcePolicyInput
 
@@ -39,8 +40,13 @@ def test_make_research_adapter_is_installed_on_the_authenticated_mcp_app():
     assert "/automation/research/jobs/v1/{request_id}/result" in paths
 
 
-def test_mcp_lifespan_schedules_durable_automation_recovery(monkeypatch):
+def test_mcp_lifespan_recovers_jobs_and_refreshes_the_living_notes(monkeypatch):
     scheduled = []
+    notes = []
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.setattr(
+        hlt_live_notes, "start", lambda stop, url, token: notes.append(stop)
+    )
     monkeypatch.setattr(
         mcp_server,
         "schedule_automation_research_recovery",
@@ -48,9 +54,10 @@ def test_mcp_lifespan_schedules_durable_automation_recovery(monkeypatch):
     )
 
     with TestClient(app):
-        pass
+        assert not notes[0].is_set()
 
     assert scheduled == [True]
+    assert notes[0].is_set()
 
 
 def test_deep_research_exposes_typed_source_policy_schema():

@@ -67,3 +67,6 @@ server_log.txt
 CURSOR_RULES.md
 /.history
 .axon/
+
+# Written on the server each day. This repository is public, so nurses' posts stay out of it.
+my-docs/audience/this-week.md

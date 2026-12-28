@@ -42,8 +42,8 @@ Library / Vision / Changelog / Roadmap. Code scope reads `CODEGRAPH_MCP_*`
 GitHub MCP fallback was removed on 8 Nov 2026 because its token was dead. Sidecars:
 `services/codegraph/`, `services/agent/` (`render.yaml`). Tracked corpora
 under `my-docs/`: `vision/`, `audience/` (voice-of-nurse quote bank + briefs),
-`recruiting/` (generated nursingmastery.com content inventory —
-`scripts/build_recruiting_inventory.py`), `design/` (Refero notes). All load
+`recruiting/` (nursingmastery.com content inventory, written by
+`backend/server/hlt_live_notes.py`), `design/` (Refero notes). All load
 as hybrid-research context via `DOC_PATH`.
 
 ### HLT module map (do not dump new logic into one file)
@@ -218,10 +218,11 @@ partner-API MCP and falls back to the Katailyst tool path. Roadmap and
 Changelog tabs pull live Linear data (projects + recently completed issues,
 5-minute cache) when `LINEAR_API_KEY` is set, falling back to seed entries.
 
-Automation: `.github/workflows/audience-sweep.yml` (Mondays) runs a deep
-audience-scoped report against the hosted API, refreshes the recruiting
-content inventory, and opens a PR into `my-docs/audience/`; it needs the
-`API_AUTH_KEY` and `FIRECRAWL_API_KEY` repo secrets.
+Automation: the hosted API and MCP services each refresh two notes in their own
+`DOC_PATH` when they start and once a day (`backend/server/hlt_live_notes.py`): `audience/this-week.md`, the
+posts Katailyst's Monday listening job collected, and
+`recruiting/content-inventory.md`, from the site's sitemap. Nurses' posts stay on
+the server: this repository is public, so never commit `this-week.md`.
 `.github/workflows/upstream-sync.yml` (Mondays) goes red when
 `assafelovic/gpt-researcher` ships a safety fix we don't have, and lists it.
 The fork is too far from upstream to merge by machine (72 files conflict on

@@ -11,8 +11,10 @@ them for the team.
 - `quote-bank.md` — verbatim quotes with receipts (link, upvotes, date).
 - `pain-points.md` — recurring pains ranked by how often and how loudly they
   come up.
-- `brief-YYYY-MM.md` — distilled monthly audience briefs. The weekly sweep
-  GitHub Action proposes these as pull requests; a human merges.
+- `this-week.md` — what nurses are saying now, from the posts Katailyst collects
+  every Monday. The hosted API writes it once a day. It is not in the
+  repository, which is public, so don't commit it.
+- `brief-YYYY-MM.md` — distilled monthly audience briefs, written by hand.
 
 ## Rules for anything added here
 

@@ -9,9 +9,9 @@ templates are written by hand, so nothing is hallucinated; the nouns come from
 sources that already refresh themselves, so nothing goes stale:
 
 * Linear shipped issues — 21-day window, 5-minute cache
-* ``my-docs/recruiting/content-inventory.md`` — regenerated weekly by the
-  audience-sweep cron
-* ``my-docs/audience/pain-points.md`` — re-ranked by the same weekly sweep
+* ``my-docs/recruiting/content-inventory.md`` — rewritten daily from
+  the site's sitemap by ``hlt_live_notes``
+* ``my-docs/audience/pain-points.md`` — the ranked working list, kept by hand
 * ``my-docs/vision/capabilities.md`` — the "Team questions it answers" column,
   used verbatim
 * codegraph repo cards — live repo names and index freshness

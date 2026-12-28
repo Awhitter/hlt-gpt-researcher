@@ -11,6 +11,7 @@ this one composes — leaves never import back into here:
     hlt_text.py            shared stopwords + tokenizer
     hlt_media.py           Cloudinary search for the `media` scope
     hlt_brain.py           /api/brain/* estate context, library, Linear
+    hlt_live_notes.py      the two notes both services refresh daily
     hlt_scope_inference.py picks scopes when the caller sends `auto`
     hlt_extensions.py      auth · readiness · presets · router · routes  <- here
 
@@ -43,6 +44,7 @@ import logging
 import os
 import re
 import secrets
+import threading
 import time
 from typing import Any, Iterable
 import urllib.error
@@ -54,6 +56,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from gpt_researcher.utils.langfuse_observability import get_langfuse_runtime_status
 
+from . import hlt_live_notes
 from .hlt_brain import (
     _corpus_readiness,
     _fetch_linear_shipped,
@@ -308,6 +311,17 @@ def _katailyst_mcp_token() -> str | None:
         or os.getenv("KATAILYST_MCP_TOKEN")
         or os.getenv("KATAILYST_AUTH_TOKEN")
     )
+
+
+def start_live_notes(stop: threading.Event) -> None:
+    """Keep the living notes current on a host, until ``stop`` is set.
+
+    The API and the MCP service have separate disks, so each calls this once.
+    A laptop keeps the notes it has.
+    """
+
+    if _on_host():
+        hlt_live_notes.start(stop, _katailyst_mcp_url(), _katailyst_mcp_token())
 
 
 def _apify_token() -> str | None:

@@ -45,7 +45,7 @@ automatically consult the top related prior reports so research compounds.
 
 - Deep customer/competitive/audience research with citations.
 - "Can our estate do X?" codebase questions for non-engineers.
-- Weekly audience sweeps (automated Monday GitHub Action).
+- What nurses are saying and the nursingmastery.com page list, refreshed daily.
 
 Owner repo: Awhitter/hlt-gpt-researcher-1 (fork of assafelovic/gpt-researcher,
 checked weekly for upstream safety fixes).

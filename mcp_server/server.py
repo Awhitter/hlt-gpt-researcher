@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -87,11 +88,18 @@ _streamable_http_lifespan = app.router.lifespan_context
 
 @asynccontextmanager
 async def _automation_app_lifespan(application):  # noqa: ANN001
-    """Compose boot recovery with the MCP transport's own lifespan."""
+    """Compose boot recovery and the living notes with the transport's own lifespan."""
+
+    from backend.server.hlt_extensions import start_live_notes
 
     schedule_automation_research_recovery()
-    async with _streamable_http_lifespan(application) as state:
-        yield state
+    stop_live_notes = threading.Event()
+    start_live_notes(stop_live_notes)
+    try:
+        async with _streamable_http_lifespan(application) as state:
+            yield state
+    finally:
+        stop_live_notes.set()
 
 
 app.router.lifespan_context = _automation_app_lifespan
