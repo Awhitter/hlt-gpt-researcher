@@ -172,6 +172,7 @@ def _run_reindex(
             "KATAILYST2_MCP_TOKEN": "",
             "KATAILYST_MCP_TOKEN": "",
             "KATAILYST2_MCP_URL": "http://127.0.0.1:9/mcp",
+            "CODEGRAPH_PREBUILT_URL_ENDPOINT": "http://127.0.0.1:9/api/internal/codegraph-prebuilt-url",
             "SENTRY_DSN": "",
             "CODEGRAPH_PREBUILT_GRAPH_URL_TEMPLATE": "",
             "CODEGRAPH_PREBUILT_GRAPH_TOKEN": "",
@@ -1405,7 +1406,7 @@ def _env_spy(tools: Path, name: str, then: str) -> None:
 @pytest.mark.parametrize("names", [("KATAILYST2_MCP_TOKEN",), ("KATAILYST_MCP_TOKEN",),
                                    ("KATAILYST2_MCP_TOKEN", "KATAILYST_MCP_TOKEN")])
 def test_only_the_mint_helper_is_ever_started_with_the_katailyst_key(tmp_path, names):
-    """The key can mint tokens: gitnexus, git and every other child of the run start without it."""
+    """Only Katailyst helpers (mint_github_token.py and sync_prebuilt_graph.py) see the key; gitnexus and git never do."""
     upstream = tmp_path / "upstream"
     _create_source_repo(upstream)
     repos = tmp_path / "repos"
@@ -1438,7 +1439,10 @@ def test_only_the_mint_helper_is_ever_started_with_the_katailyst_key(tmp_path, n
     assert {command for command, _, _ in started} == {"git", "python3", "gitnexus"}
     assert ["gitnexus", "analyze", "-"] in started and ["gitnexus", "list", "-"] in started
     holders = {(command, argument): held.split() for command, argument, held in started if held != "-"}
-    assert holders == {("python3", "mint_github_token.py"): ["KATAILYST2_MCP_TOKEN"]}
+    assert holders == {
+        ("python3", "mint_github_token.py"): ["KATAILYST2_MCP_TOKEN"],
+        ("python3", "sync_prebuilt_graph.py"): ["KATAILYST2_MCP_TOKEN"],
+    }
     _no_key_anywhere(result, repos)
 
 
