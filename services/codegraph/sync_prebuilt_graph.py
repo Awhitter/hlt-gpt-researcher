@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import http.client
 import io
+import json
 import os
 import posixpath
 import re
@@ -37,6 +38,7 @@ from pathlib import Path
 
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 DEFAULT_TIMEOUT_S = 60.0
+DEFAULT_MINT_ENDPOINT = "https://katailyst.com/api/internal/codegraph-prebuilt-url"
 DEFAULT_MAX_MB = 512
 DEFAULT_MAX_EXTRACTED_MULTIPLIER = 4
 DEFAULT_MAX_MEMBERS = 50_000
@@ -243,6 +245,47 @@ def download_and_install(
         tmp_archive.unlink(missing_ok=True)
 
 
+def mint_signed_url(
+    slug: str,
+    mode: str,
+    *,
+    mcp_token: str,
+    endpoint: str = DEFAULT_MINT_ENDPOINT,
+    timeout: float = 15.0,
+    opener: urllib.request.OpenerDirector | None = None,
+) -> str:
+    """Ask Katailyst for a short-lived signed upload/download URL for `slug`."""
+    if not _SLUG_RE.fullmatch(slug):
+        raise ValueError("unsafe repository slug")
+    if mode not in {"upload", "download"}:
+        raise ValueError("mode must be 'upload' or 'download'")
+    problem = validate_url(endpoint)
+    if problem:
+        raise ValueError(problem)
+    clean_token = mcp_token.strip()
+    if not clean_token or re.search(r"[^\x21-\x7e]", clean_token):
+        raise ValueError("KATAILYST2_MCP_TOKEN is not a usable bearer header")
+    payload = json.dumps({"slug": slug, "mode": mode}).encode("utf-8")
+    req = urllib.request.Request(
+        endpoint.strip(),
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {clean_token}",
+            "Content-Type": "application/json",
+            "User-Agent": "hlt-codegraph-reindex/1",
+        },
+        method="POST",
+    )
+    client = opener if opener is not None else urllib.request.build_opener(_NoRedirects)
+    with client.open(req, timeout=max(0.1, float(timeout))) as response:
+        data = json.loads(response.read(65536).decode("utf-8"))
+    signed_url = str(data.get("url") or "").strip()
+    url_problem = validate_url(signed_url)
+    if url_problem:
+        raise ValueError(f"Katailyst returned invalid signed URL: {url_problem}")
+    return signed_url
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Download and safely install a prebuilt .gitnexus tarball.")
     parser.add_argument("--slug", required=True)
@@ -251,14 +294,21 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     url_template = (args.url_template or os.getenv("CODEGRAPH_PREBUILT_GRAPH_URL_TEMPLATE") or "").strip()
-    if not url_template:
-        print(f"[codegraph] {args.slug}: prebuilt graph sync skipped (no URL template set)", file=sys.stderr)
-        return 1
+    token = os.getenv("CODEGRAPH_PREBUILT_GRAPH_TOKEN")
+    mcp_token = (os.getenv("KATAILYST2_MCP_TOKEN") or os.getenv("KATAILYST_MCP_TOKEN") or "").strip()
+    mint_endpoint = (os.getenv("CODEGRAPH_PREBUILT_URL_ENDPOINT") or DEFAULT_MINT_ENDPOINT).strip()
 
     raw_max = (os.getenv("CODEGRAPH_PREBUILT_GRAPH_MAX_MB") or str(DEFAULT_MAX_MB)).strip()
     max_mb = int(raw_max) if raw_max.isdigit() and int(raw_max) > 0 else DEFAULT_MAX_MB
-    token = os.getenv("CODEGRAPH_PREBUILT_GRAPH_TOKEN")
+
     try:
+        if not url_template:
+            if not mcp_token:
+                print(f"[codegraph] {args.slug}: prebuilt graph sync skipped (no URL template or Katailyst token set)", file=sys.stderr)
+                return 1
+            url_template = mint_signed_url(args.slug, "download", mcp_token=mcp_token, endpoint=mint_endpoint)
+            # Signed storage URLs authenticate via query signature; never forward KATAILYST2_MCP_TOKEN to storage.
+            token = None
         count = download_and_install(
             args.slug,
             Path(args.dest),

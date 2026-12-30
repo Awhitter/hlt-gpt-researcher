@@ -621,10 +621,11 @@ clone_or_update() {
   fi
 
   if is_source_only "$slug"; then
-    if [[ -n "$PREBUILT_GRAPH_URL_TEMPLATE" ]] && ! disk_low; then
-      # Pass URL template and optional bearer via per-command env only (never in argv).
+    if [[ -n "$PREBUILT_GRAPH_URL_TEMPLATE" || -n "$KATAILYST_KEY" ]] && ! disk_low; then
+      # Pass URL template or Katailyst MCP token via per-command env only (never in argv).
       if CODEGRAPH_PREBUILT_GRAPH_URL_TEMPLATE="$PREBUILT_GRAPH_URL_TEMPLATE" \
          CODEGRAPH_PREBUILT_GRAPH_TOKEN="$PREBUILT_GRAPH_TOKEN_VAL" \
+         KATAILYST2_MCP_TOKEN="$KATAILYST_KEY" \
          python3 "$PREBUILT_GRAPH_HELPER" --slug "$slug" --dest "$dest"; then
         REPO_REFRESH_MODE="structural"
         return 0
