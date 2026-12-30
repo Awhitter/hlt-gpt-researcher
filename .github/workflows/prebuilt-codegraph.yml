@@ -133,14 +133,32 @@ jobs:
           PY
             rm -rf "$verify_dir" "$dest"
 
-            if [ "$DO_UPLOAD" = "true" ] && [ -n "${CODEGRAPH_PREBUILT_GRAPH_UPLOAD_URL_TEMPLATE:-}" ]; then
-              upload_url="${CODEGRAPH_PREBUILT_GRAPH_UPLOAD_URL_TEMPLATE//\{slug\}/$slug}"
-              echo "=== Uploading $slug tarball (zero redirects, bearer auth) ==="
+            if [ "$DO_UPLOAD" = "true" ]; then
+              upload_url=""
               auth_args=()
-              if [ -n "${CODEGRAPH_PREBUILT_GRAPH_TOKEN:-}" ]; then
-                auth_args=(-H "Authorization: Bearer ${CODEGRAPH_PREBUILT_GRAPH_TOKEN}")
+              if [ -n "${CODEGRAPH_PREBUILT_GRAPH_UPLOAD_URL_TEMPLATE:-}" ]; then
+                upload_url="${CODEGRAPH_PREBUILT_GRAPH_UPLOAD_URL_TEMPLATE//\{slug\}/$slug}"
+                if [ -n "${CODEGRAPH_PREBUILT_GRAPH_TOKEN:-}" ]; then
+                  auth_args=(-H "Authorization: Bearer ${CODEGRAPH_PREBUILT_GRAPH_TOKEN}")
+                fi
+              else
+                upload_url="$(python3 - "$slug" <<'PY'
+          import os, sys
+          sys.path.insert(0, "services/codegraph")
+          import sync_prebuilt_graph as spg
+          print(spg.mint_signed_url(
+              sys.argv[1],
+              "upload",
+              mcp_token=os.environ["KATAILYST2_MCP_TOKEN"],
+              endpoint=os.getenv("CODEGRAPH_PREBUILT_URL_ENDPOINT") or spg.DEFAULT_MINT_ENDPOINT,
+          ))
+          PY
+                )"
+                echo "::add-mask::$upload_url"
               fi
+              echo "=== Uploading $slug tarball (zero redirects) ==="
               curl --fail --silent --show-error --max-time 180 \
+                --proto '=https' \
                 -X PUT \
                 "${auth_args[@]}" \
                 -H "Content-Type: application/gzip" \
@@ -149,6 +167,6 @@ jobs:
                 "$upload_url" >/dev/null
               echo "Uploaded ${slug}.tar.gz cleanly."
             else
-              echo "Upload skipped (DO_UPLOAD=${DO_UPLOAD}, template configured=$([ -n "${CODEGRAPH_PREBUILT_GRAPH_UPLOAD_URL_TEMPLATE:-}" ] && echo yes || echo no))."
+              echo "Upload skipped (DO_UPLOAD=${DO_UPLOAD})."
             fi
           done
