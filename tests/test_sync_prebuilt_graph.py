@@ -1,10 +1,13 @@
+import contextlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tarfile
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -74,6 +77,56 @@ class TestSyncPrebuiltGraphSignedUrl(unittest.TestCase):
         bad_opener = _FakeOpener([_FakeResponse(json.dumps({"url": "http://evil.example/a.tar.gz"}).encode("utf-8"))])
         with self.assertRaisesRegex(ValueError, "invalid signed URL"):
             spg.mint_signed_url("katailyst2", "download", mcp_token="tok", opener=bad_opener)
+
+        # Reject CRLF/control chars, localhost signed URLs, insecure endpoints, and bad tokens.
+        crlf_opener = _FakeOpener([_FakeResponse(json.dumps({"url": "https://storage.example/a.tar.gz\n::error::bad"}).encode("utf-8"))])
+        with self.assertRaisesRegex(ValueError, "control characters"):
+            spg.mint_signed_url("katailyst2", "download", mcp_token="tok", opener=crlf_opener)
+
+        local_signed_opener = _FakeOpener([_FakeResponse(json.dumps({"url": "http://127.0.0.1/a.tar.gz"}).encode("utf-8"))])
+        with self.assertRaisesRegex(ValueError, "invalid signed URL"):
+            spg.mint_signed_url("katailyst2", "download", mcp_token="tok", opener=local_signed_opener)
+
+        with self.assertRaisesRegex(ValueError, "https"):
+            spg.mint_signed_url("katailyst2", "download", mcp_token="tok", endpoint="http://evil.example/api")
+
+        with self.assertRaisesRegex(ValueError, "usable bearer"):
+            spg.mint_signed_url("katailyst2", "download", mcp_token="tok\r\nX-Inject: 1")
+
+    def test_main_redacts_urlerror_query_strings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "katailyst2"
+            dest.mkdir()
+            stderr = io.StringIO()
+            env_patch = {
+                "CODEGRAPH_PREBUILT_GRAPH_URL_TEMPLATE": "",
+                "CODEGRAPH_PREBUILT_GRAPH_TOKEN": "",
+                "KATAILYST2_MCP_TOKEN": "k2_test_token",
+            }
+            with mock.patch.dict(os.environ, env_patch, clear=False), \
+                 mock.patch.object(spg, "mint_signed_url", return_value="https://storage.example/k.tar.gz?token=SUPER_SECRET_SIG"), \
+                 mock.patch.object(spg, "download_and_install", side_effect=urllib.error.URLError("failed https://storage.example/k.tar.gz?token=SUPER_SECRET_SIG")), \
+                 contextlib.redirect_stderr(stderr):
+                rc = spg.main(["--slug", "katailyst2", "--dest", str(dest)])
+            self.assertEqual(rc, 1)
+            self.assertNotIn("SUPER_SECRET_SIG", stderr.getvalue())
+            self.assertIn("delivery failed", stderr.getvalue())
+
+    def test_reindex_sh_keeps_katailyst_key_for_prebuilt_sync_and_scrubs_on_exit(self):
+        reindex = Path(__file__).resolve().parents[1] / "services" / "codegraph" / "reindex.sh"
+        syntax = subprocess.run(["bash", "-n", str(reindex)], capture_output=True, text=True)
+        self.assertEqual(syntax.returncode, 0, syntax.stderr)
+        text = reindex.read_text(encoding="utf-8")
+        # prepare_github_auth must NOT clear KATAILYST_KEY before index_repo invokes sync_prebuilt_graph.py.
+        prep_start = text.index("prepare_github_auth() {")
+        prep_end = text.index("select_github_auth() {")
+        self.assertNotIn('KATAILYST_KEY=""', text[prep_start:prep_end])
+        # sentry_finish (EXIT trap) and post-loop cleanup must both scrub KATAILYST_KEY.
+        trap_start = text.index("sentry_finish() {")
+        trap_end = text.index("trap sentry_finish EXIT")
+        self.assertIn('KATAILYST_KEY=""', text[trap_start:trap_end])
+        loop_start = text.index('for i in "${!REPO_SLUGS[@]}"; do')
+        self.assertIn('KATAILYST_KEY=""', text[loop_start:])
 
     def test_main_uses_katailyst_signed_url_when_no_template_is_set(self):
         with tempfile.TemporaryDirectory() as tmp:

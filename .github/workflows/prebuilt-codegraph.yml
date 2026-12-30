@@ -158,6 +158,7 @@ jobs:
               fi
               echo "=== Uploading $slug tarball (zero redirects) ==="
               curl --fail --silent --show-error --max-time 180 \
+                --proto '=https' \
                 -X PUT \
                 "${auth_args[@]}" \
                 -H "Content-Type: application/gzip" \

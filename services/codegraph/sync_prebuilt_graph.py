@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Optional, zero-dependency prebuilt `.gitnexus` graph tarball sync.
 
-Used only when `CODEGRAPH_PREBUILT_GRAPH_URL_TEMPLATE` is configured (for example,
-pulling a weekly Ubicloud-built graph archive for large monolith repos while running
-on a 2 GB Render plan). Standard library only.
+Used when `CODEGRAPH_PREBUILT_GRAPH_URL_TEMPLATE` or `KATAILYST2_MCP_TOKEN` is
+configured (for example, pulling a weekly Ubicloud-built graph archive for large
+monolith repos while running on a 2 GB Render plan, either from an explicit URL
+template or via short-lived signed URLs minted by Katailyst). Standard library only.
 
 Security & safety invariants:
 - Reads URL template and optional bearer from environment (never exposed in argv).
@@ -52,8 +53,10 @@ class _NoRedirects(urllib.request.HTTPRedirectHandler):
         raise urllib.error.HTTPError("https://prebuilt-graph/archive", code, "redirect refused", headers, None)
 
 
-def validate_url(url: str) -> str | None:
+def validate_url(url: str, *, allow_local_http: bool = True) -> str | None:
     """Return error message if URL is unsafe, else None."""
+    if _CONTROL_RE.search(url):
+        return "prebuilt graph URL contains control characters"
     try:
         parts = urllib.parse.urlsplit(url.strip())
         parts.port  # noqa: B018
@@ -64,7 +67,7 @@ def validate_url(url: str) -> str | None:
         return "prebuilt graph URL has no host"
     if parts.username or parts.password:
         return "prebuilt graph URL must not contain embedded credentials"
-    if parts.scheme == "https" or (parts.scheme == "http" and host in LOCAL_HOSTS):
+    if parts.scheme == "https" or (allow_local_http and parts.scheme == "http" and host in LOCAL_HOSTS):
         return None
     return "prebuilt graph URL must use https (plain http only for localhost, 127.0.0.1, [::1])"
 
@@ -280,7 +283,7 @@ def mint_signed_url(
     with client.open(req, timeout=max(0.1, float(timeout))) as response:
         data = json.loads(response.read(65536).decode("utf-8"))
     signed_url = str(data.get("url") or "").strip()
-    url_problem = validate_url(signed_url)
+    url_problem = validate_url(signed_url, allow_local_http=False)
     if url_problem:
         raise ValueError(f"Katailyst returned invalid signed URL: {url_problem}")
     return signed_url

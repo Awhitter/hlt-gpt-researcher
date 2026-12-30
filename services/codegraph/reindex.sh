@@ -200,6 +200,7 @@ sentry_finish() {
   fi
   SENTRY_DSN_VAL=""
   GITHUB_PAT=""
+  KATAILYST_KEY=""
   PREBUILT_GRAPH_TOKEN_VAL=""
   PREBUILT_GRAPH_URL_TEMPLATE=""
 }
@@ -453,7 +454,8 @@ prepare_github_auth() {
   [[ -n "$GITHUB_PAT" ]] || fallback="and GITHUB_TOKEN is not set either"
   [[ ${#names[@]} -gt 0 ]] || return 0
   out="$(KATAILYST2_MCP_TOKEN="$KATAILYST_KEY" python3 "$MINT_HELPER" "${names[@]}")" || rc=$?
-  KATAILYST_KEY=""
+  # Keep KATAILYST_KEY until the repo loop finishes so source-only monoliths can
+  # call sync_prebuilt_graph.py; cleared after the loop and in sentry_finish().
   # Read through a pipe: a here-string would put the tokens in a temporary file.
   while IFS=$'\t' read -r kind name value; do
     [[ -n "$name" && -n "$value" ]] || continue
